@@ -70,6 +70,14 @@ enum WeeklyPlanner {
         }
     }
 
+    // Order is the generator's tie-breaker. The editor offers these same counts in numeric order.
+    static let servingCounts = [1.0, 0.5, 1.5, 2.0]
+
+    static func eligibleRecipes(in catalog: RecipeCatalog, restrictions: Set<DietaryRestriction>) -> [Recipe] {
+        catalog.recipes.filter { restrictions.isSubset(of: $0.dietaryTags) }
+            .sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
     struct Meal: Codable, Equatable {
         let slot: Slot
         let recipeID: UUID
@@ -107,8 +115,7 @@ enum WeeklyPlanner {
         let slots = Slot.allCases.filter { request.slots.contains($0) }
         guard !slots.isEmpty else { throw Failure.noEnabledSlots }
         guard let catalog, !catalog.recipes.isEmpty else { throw Failure.missingCatalog }
-        let eligible = catalog.recipes.filter { request.restrictions.isSubset(of: $0.dietaryTags) }
-            .sorted { $0.id.uuidString < $1.id.uuidString }
+        let eligible = eligibleRecipes(in: catalog, restrictions: request.restrictions)
         guard !eligible.isEmpty else { throw Failure.noEligibleRecipes }
 
         var uses = [UUID: Int]()
@@ -123,7 +130,7 @@ enum WeeklyPlanner {
                 // Equal scores prefer less-used recipes, then stable recipe ID and whole portions.
                 for recipe in eligible where recipe.calories > 0 {
                     let count = uses[recipe.id, default: 0]
-                    for portions in [1.0, 0.5, 1.5, 2.0] {
+                    for portions in servingCounts {
                         guard let next = total.adding(recipe, portions: portions) else { continue }
                         let score = next.distance(to: request.targets, progress: progress)
                         if let best, !(score < best.score || (score == best.score && count < best.uses)) {
@@ -142,3 +149,41 @@ enum WeeklyPlanner {
         return Week(targets: request.targets, days: days)
     }
 }
+
+#if DEBUG
+extension WeeklyPlanner {
+    /// Rebuild every nutrient from per-serving values; never trust totals in local storage.
+    private static func checkedTotals(_ meals: [Meal], slots: [Slot], recipes: [UUID: Recipe]) -> Nutrition? {
+        guard meals.map(\.slot) == slots else { return nil }
+        var total = Nutrition()
+        for meal in meals {
+            guard servingCounts.contains(meal.portions), let recipe = recipes[meal.recipeID],
+                  recipe.calories > 0, let next = total.adding(recipe, portions: meal.portions) else { return nil }
+            total = next
+        }
+        return total
+    }
+
+    static func isValid(_ week: Week, for request: Request, catalog: RecipeCatalog) -> Bool {
+        let slots = Slot.allCases.filter(request.slots.contains)
+        let recipes = Dictionary(uniqueKeysWithValues: eligibleRecipes(in: catalog, restrictions: request.restrictions).map { ($0.id, $0) })
+        guard request.targets.isValid, week.targets == request.targets, !slots.isEmpty,
+              week.days.map(\.number) == Array(1...7) else { return false }
+        return week.days.allSatisfy { checkedTotals($0.meals, slots: slots, recipes: recipes) == $0.totals }
+    }
+
+    /// Called only with the validated, current saved week. Change one addressed meal, not its neighbors.
+    static func replacing(_ meal: Meal, on dayNumber: Int, in week: Week, for request: Request,
+                          catalog: RecipeCatalog) -> Week? {
+        var days = week.days
+        guard let d = days.firstIndex(where: { $0.number == dayNumber }),
+              let m = days[d].meals.firstIndex(where: { $0.slot == meal.slot }) else { return nil }
+        var meals = days[d].meals
+        meals[m] = meal
+        let recipes = Dictionary(uniqueKeysWithValues: eligibleRecipes(in: catalog, restrictions: request.restrictions).map { ($0.id, $0) })
+        guard let totals = checkedTotals(meals, slots: Slot.allCases.filter(request.slots.contains), recipes: recipes) else { return nil }
+        days[d] = Day(number: dayNumber, meals: meals, totals: totals)
+        return Week(targets: week.targets, days: days)
+    }
+}
+#endif

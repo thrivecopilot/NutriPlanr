@@ -3,6 +3,42 @@ import XCTest
 
 final class WeeklyPlanUITests: XCTestCase {
     @MainActor
+    func testRestrictedMealEditCancelSaveAndRelaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset"]
+        app.launch()
+        app.tabBars.buttons["Nutrition"].tap()
+        app.buttons["weeklyPlanGenerate"].tap()
+        app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
+        let edit = app.buttons["editMeal-1-breakfast"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        XCTAssertTrue(app.staticTexts["noMealReplacement"].waitForExistence(timeout: 5))
+        let choices = app.segmentedControls["mealServings"].buttons
+        let original = try XCTUnwrap(choices.allElementsBoundByIndex.first { $0.isSelected }?.label)
+        let changed = try XCTUnwrap(choices.allElementsBoundByIndex.first { !$0.isSelected }?.label)
+        choices[changed].tap()
+        app.buttons["Cancel"].tap()
+        edit.tap()
+        XCTAssertTrue(choices[original].isSelected)
+        choices[changed].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+
+        app.terminate()
+        app.launchArguments = ["-weeklyPlanUITest"]
+        app.launch()
+        app.tabBars.buttons["Nutrition"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        XCTAssertTrue(choices[changed].waitForExistence(timeout: 5))
+        XCTAssertTrue(choices[changed].isSelected)
+        app.buttons["Cancel"].tap()
+        app.buttons["weeklyGroceryList"].tap()
+        XCTAssertTrue(app.navigationBars["Grocery list"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testBothEntryPointsAndRelaunchRestoreSavedWeek() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset"]

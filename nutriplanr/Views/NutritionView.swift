@@ -5,6 +5,9 @@ struct NutritionView: View {
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
     @State private var revision = 0
+    #if DEBUG
+    @State private var editing: MealEditContext?
+    #endif
 
     var body: some View {
         let store = appStateManager.weeklyPlanStore
@@ -55,6 +58,28 @@ struct NutritionView: View {
             }
             .background(AppColors.lightGreenTint)
             .navigationBarHidden(true)
+            #if DEBUG
+            .sheet(item: $editing, onDismiss: { revision += 1 }) { draft in
+                if let catalog, let profile = appStateManager.user, profile.id == draft.snapshot.owner,
+                   profile.dietaryRestrictions == draft.snapshot.restrictions,
+                   case let .ready(saved) = state, saved == draft.snapshot.week {
+                    MealEditSheet(draft: draft, recipes: WeeklyPlanner.eligibleRecipes(
+                        in: catalog, restrictions: profile.dietaryRestrictions).filter { $0.calories > 0 }) { recipeID, portions in
+                        try store.editAndSave(expected: draft.snapshot, day: draft.day,
+                                              meal: .init(slot: draft.meal.slot, recipeID: recipeID, portions: portions),
+                                              current: appStateManager.user, completed: appStateManager.isOnboardingComplete,
+                                              catalog: catalog)
+                        editing = nil
+                    }
+                } else {
+                    VStack(spacing: Spacing.md) {
+                        Text("The saved week or profile changed. Reopen the meal to edit it.")
+                        Button("Close") { editing = nil }
+                    }
+                    .padding()
+                }
+            }
+            #endif
             .alert("Review saved profile", isPresented: $showingConfirmation) {
                 Button("Generate sample week") { generate() }
                 Button("Cancel", role: .cancel) {}
@@ -135,6 +160,15 @@ struct NutritionView: View {
                                     .foregroundColor(AppColors.textSecondary)
                             }
                             .accessibilityElement(children: .combine)
+                            #if DEBUG
+                            if let profile = appStateManager.user {
+                                Button("Edit meal") {
+                                    editing = MealEditContext(snapshot: .init(profile: profile, week: week), day: day.number, meal: meal)
+                                }
+                                .accessibilityLabel("Edit day \(day.number) \(meal.slot.rawValue), \(recipe.name)")
+                                .accessibilityIdentifier("editMeal-\(day.number)-\(meal.slot.rawValue)")
+                            }
+                            #endif
                         }
                     }
                     Text("Total: \(day.totals.calories.formatted(.number.precision(.fractionLength(0...1)))) kcal")
@@ -150,3 +184,70 @@ struct NutritionView: View {
         }
     }
 }
+
+#if DEBUG
+private struct MealEditContext: Identifiable {
+    let id = UUID()
+    let snapshot: WeeklyPlanStore.EditSnapshot
+    let day: Int
+    let meal: WeeklyPlanner.Meal
+}
+
+private struct MealEditSheet: View {
+    let draft: MealEditContext
+    let recipes: [Recipe]
+    let save: (UUID, Double) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var recipeID: UUID
+    @State private var portions: Double
+    @State private var error: String?
+
+    init(draft: MealEditContext, recipes: [Recipe], save: @escaping (UUID, Double) throws -> Void) {
+        self.draft = draft
+        self.recipes = recipes
+        self.save = save
+        _recipeID = State(initialValue: draft.meal.recipeID)
+        _portions = State(initialValue: draft.meal.portions)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Recipe") {
+                    if recipes.count == 1, let only = recipes.first {
+                        Text(only.name)
+                        Text("No eligible replacement matches all your restrictions. You can still change servings.")
+                            .font(AppTypography.caption())
+                            .accessibilityIdentifier("noMealReplacement")
+                    } else {
+                        Picker("Recipe", selection: $recipeID) {
+                            ForEach(recipes, id: \.id) { recipe in Text(recipe.name).tag(recipe.id) }
+                        }
+                    }
+                }
+                Section("Servings") {
+                    Picker("Servings", selection: $portions) {
+                        ForEach(WeeklyPlanner.servingCounts.sorted(), id: \.self) { count in
+                            Text(count.formatted()).tag(count)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("mealServings")
+                }
+                if let error { Text(error).foregroundColor(.red) }
+            }
+            .navigationTitle("Day \(draft.day): \(draft.meal.slot.rawValue.capitalized)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do { try save(recipeID, portions) } catch { self.error = error.localizedDescription }
+                    }
+                    .disabled(recipeID == draft.meal.recipeID && portions == draft.meal.portions)
+                }
+            }
+        }
+    }
+}
+#endif
