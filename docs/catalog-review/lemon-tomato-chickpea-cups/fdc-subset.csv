@@ -1,0 +1,22 @@
+fdc_id,description,nutrient_id,nutrient,unit,per_100g
+167747,"Lemon juice, raw",1003,Protein,g,0.350
+167747,"Lemon juice, raw",1004,Total lipid (fat),g,0.240
+167747,"Lemon juice, raw",1005,"Carbohydrate, by difference",g,6.90
+167747,"Lemon juice, raw",1008,Energy,kcal,22.0
+167747,"Lemon juice, raw",1079,"Fiber, total dietary",g,0.300
+167747,"Lemon juice, raw",1093,"Sodium, Na",mg,1.00
+167747,"Lemon juice, raw",2000,Total Sugars,g,2.52
+170457,"Tomatoes, red, ripe, raw, year round average",1003,Protein,g,0.880
+170457,"Tomatoes, red, ripe, raw, year round average",1004,Total lipid (fat),g,0.200
+170457,"Tomatoes, red, ripe, raw, year round average",1005,"Carbohydrate, by difference",g,3.89
+170457,"Tomatoes, red, ripe, raw, year round average",1008,Energy,kcal,18.0
+170457,"Tomatoes, red, ripe, raw, year round average",1079,"Fiber, total dietary",g,1.20
+170457,"Tomatoes, red, ripe, raw, year round average",1093,"Sodium, Na",mg,5.00
+170457,"Tomatoes, red, ripe, raw, year round average",2000,Total Sugars,g,2.63
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1003,Protein,g,7.05
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1004,Total lipid (fat),g,2.77
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1005,"Carbohydrate, by difference",g,22.5
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1008,Energy,kcal,139
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1079,"Fiber, total dietary",g,6.40
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",1093,"Sodium, Na",mg,246
+173800,"Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained solids",2000,Total Sugars,g,4.01
