@@ -121,6 +121,39 @@ struct WeeklyMealEditTests {
         }
     }
 
+    private final class DroppedWrite: UserDefaults {
+        var failNextWeekWrite = false
+        override func set(_ value: Any?, forKey key: String) {
+            if failNextWeekWrite && key == "weeklyPlan.development.v1" {
+                failNextWeekWrite = false
+                super.removeObject(forKey: key)
+            } else {
+                super.set(value, forKey: key)
+            }
+        }
+    }
+
+    @Test func failedWriteRestoresOriginalBytesAndReopensOldWeek() throws {
+        let suite = "WeeklyMealEditTests.\(UUID())"
+        let defaults = try #require(DroppedWrite(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = User(), catalog = try DevelopmentRecipeCatalog.load()
+        defaults.set(try JSONEncoder().encode(profile), forKey: "userData")
+        defaults.set(true, forKey: "isOnboardingComplete")
+        let store = WeeklyPlanStore(defaults: defaults)
+        let old = try store.generateAndSave(current: profile, completed: true, catalog: catalog)
+        let m = old.days[0].meals[0]
+        let bytes = try #require(defaults.data(forKey: key))
+        defaults.failNextWeekWrite = true
+        #expect(throws: WeeklyPlanStore.SaveError.storageUnavailable) {
+            try store.editAndSave(expected: .init(profile: profile, week: old), day: 1,
+                                  meal: .init(slot: m.slot, recipeID: m.recipeID, portions: m.portions == 1 ? 0.5 : 1),
+                                  current: profile, completed: true, catalog: catalog)
+        }
+        #expect(defaults.data(forKey: key) == bytes)
+        #expect(WeeklyPlanStore(defaults: defaults).load(current: profile, completed: true, catalog: catalog) == .ready(old))
+    }
+
     @Test func identicalNewWeekWithChangedRestrictionSetRejectsOldDraft() throws {
         try fixture(restricted: true) { defaults, profile, catalog, store, old in
             var changed = profile

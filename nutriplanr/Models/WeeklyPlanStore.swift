@@ -133,8 +133,18 @@ struct WeeklyPlanStore {
                             slots: request.slots, week: week)
         // Encode before replacing the saved week. Failed planning or encoding changes nothing.
         let data = try JSONEncoder().encode(record)
+        let prior = defaults.data(forKey: key)
         defaults.set(data, forKey: key)
-        guard defaults.data(forKey: key) == data else { throw SaveError.storageUnavailable }
+        let observed = defaults.data(forKey: key)
+        guard observed == data else {
+            // If the write left no readable record, restore the prior bytes. Do not roll back
+            // a different, readable record that a second writer may have just saved.
+            if let prior, observed != prior,
+               observed.flatMap({ try? JSONDecoder().decode(Record.self, from: $0) }) == nil {
+                defaults.set(prior, forKey: key)
+            }
+            throw SaveError.storageUnavailable
+        }
         return week
     }
     #endif
