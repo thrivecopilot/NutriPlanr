@@ -7,7 +7,7 @@ struct HomeView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             // Dashboard Tab
-            DashboardView()
+            DashboardView(onMealPlan: { selectedTab = 1 })
                 .tabItem {
                     Image(systemName: "house.fill")
                     Text("Dashboard")
@@ -36,6 +36,7 @@ struct HomeView: View {
 
 struct DashboardView: View {
     @EnvironmentObject var appStateManager: AppStateManager
+    let onMealPlan: () -> Void
     
     var body: some View {
         NavigationView {
@@ -139,13 +140,14 @@ struct DashboardView: View {
                         
                         VStack(spacing: Spacing.sm) {
                             QuickActionButton(
-                                title: "Generate Meal Plan",
-                                subtitle: "Get personalized recommendations",
+                                title: "Meal Plan",
+                                subtitle: "View or generate your week",
                                 icon: "fork.knife",
                                 color: AppColors.forestGreen
                             ) {
-                                // TODO: Navigate to meal planning
+                                onMealPlan()
                             }
+                            .accessibilityIdentifier("dashboardMealPlan")
                             
                             QuickActionButton(
                                 title: "Log Food",
@@ -284,32 +286,6 @@ struct QuickActionButton: View {
             .shadow(color: AppShadows.small, radius: 2, x: 0, y: 1)
         }
         .buttonStyle(PlainButtonStyle())
-    }
-}
-
-// Placeholder views for other tabs
-struct NutritionView: View {
-    var body: some View {
-        NavigationView {
-            VStack(spacing: Spacing.lg) {
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 60))
-                    .foregroundColor(AppColors.forestGreen)
-                
-                Text("Nutrition")
-                    .font(AppTypography.headline())
-                    .foregroundColor(AppColors.text)
-                
-                Text("Your personalized nutrition plans and recommendations will appear here.")
-                    .font(AppTypography.body())
-                    .foregroundColor(AppColors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Spacing.lg)
-            }
-            .padding(Spacing.xl)
-            .background(AppColors.lightGreenTint)
-            .navigationBarHidden(true)
-        }
     }
 }
 

@@ -10,7 +10,11 @@ class AppStateManager: ObservableObject {
     // User preferences
     @Published var user: User?
     
-    init() {
+    private let defaults: UserDefaults
+    var weeklyPlanStore: WeeklyPlanStore { WeeklyPlanStore(defaults: defaults) }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         // Load saved state if available
         loadAppState()
     }
@@ -38,23 +42,23 @@ class AppStateManager: ObservableObject {
     
     private func saveAppState() {
         // Save to UserDefaults
-        UserDefaults.standard.set(isOnboardingComplete, forKey: "isOnboardingComplete")
-        UserDefaults.standard.set(currentOnboardingStep, forKey: "currentOnboardingStep")
+        defaults.set(isOnboardingComplete, forKey: "isOnboardingComplete")
+        defaults.set(currentOnboardingStep, forKey: "currentOnboardingStep")
         
         // Save user data if available
         if let user = user {
             if let encoded = try? JSONEncoder().encode(user) {
-                UserDefaults.standard.set(encoded, forKey: "userData")
+                defaults.set(encoded, forKey: "userData")
             }
         }
     }
     
     private func loadAppState() {
-        isOnboardingComplete = UserDefaults.standard.bool(forKey: "isOnboardingComplete")
-        currentOnboardingStep = UserDefaults.standard.integer(forKey: "currentOnboardingStep")
+        isOnboardingComplete = defaults.bool(forKey: "isOnboardingComplete")
+        currentOnboardingStep = defaults.integer(forKey: "currentOnboardingStep")
         
         // Load user data if available
-        if let data = UserDefaults.standard.data(forKey: "userData"),
+        if let data = defaults.data(forKey: "userData"),
            let decodedUser = try? JSONDecoder().decode(User.self, from: data) {
             user = decodedUser
         }
