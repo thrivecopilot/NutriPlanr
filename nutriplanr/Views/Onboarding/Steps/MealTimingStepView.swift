@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MealTimingStepView: View {
     @Binding var userProfile: UserProfile
-    @State private var selectedFastingType: FastingType? = nil
+    private var selectedFastingType: FastingType? { userProfile.mealTiming.preset }
     @State private var feedingWindowStart: Double = 8.0 // 8 AM
     @State private var feedingWindowLength: Double = 8.0 // 8 hours
     
@@ -37,7 +37,8 @@ struct MealTimingStepView: View {
                                 fastingType: fastingType,
                                 isSelected: selectedFastingType == fastingType,
                                 onSelect: { 
-                                    selectedFastingType = fastingType
+                                    guard selectedFastingType != fastingType else { return }
+                                    userProfile.mealTiming.selectPreset(fastingType)
                                     applyFastingSchedule(fastingType)
                                 }
                             )
@@ -46,7 +47,7 @@ struct MealTimingStepView: View {
                 }
                 
                 // Visual Timeline Slider (only show if a fasting type is selected)
-                if selectedFastingType != nil && selectedFastingType != .custom {
+                if selectedFastingType != nil && selectedFastingType != .custom && selectedFastingType != .omad {
                     VStack(alignment: .leading, spacing: Spacing.md) {
                         Text("Adjust Feeding Window")
                             .font(AppTypography.body(.semibold))
@@ -62,44 +63,55 @@ struct MealTimingStepView: View {
                     }
                 }
                 
-                // Custom Meal Times (only show if Custom is selected)
-                if selectedFastingType == .custom {
-                    VStack(alignment: .leading, spacing: Spacing.lg) {
-                        Text("Custom Meal Times")
-                            .font(AppTypography.body(.semibold))
-                            .foregroundColor(AppColors.text)
-                        
-                        VStack(spacing: Spacing.md) {
-                            MealTimeRow(
-                                title: "Breakfast",
-                                time: $userProfile.mealTiming.breakfastTime,
-                                icon: "sunrise"
-                            )
-                            
-                            MealTimeRow(
-                                title: "Lunch",
-                                time: $userProfile.mealTiming.lunchTime,
-                                icon: "sun.max"
-                            )
-                            
-                            MealTimeRow(
-                                title: "Dinner",
-                                time: $userProfile.mealTiming.dinnerTime,
-                                icon: "sunset"
-                            )
-                            
-                            MealTimeRow(
-                                title: "Snacks",
-                                time: $userProfile.mealTiming.snackTime,
-                                icon: "leaf"
-                            )
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    Text("Included meals")
+                        .font(AppTypography.body(.semibold))
+                    if selectedFastingType == .omad {
+                        Picker("One meal to include", selection: Binding(
+                            get: { MealTiming.Slot.allCases.first(where: userProfile.mealTiming.isIncluded) ?? .lunch },
+                            set: { userProfile.mealTiming.selectSingleSlot($0) }
+                        )) {
+                            ForEach(MealTiming.Slot.allCases, id: \.self) { slot in
+                                Text(slot.rawValue.capitalized).tag(slot)
+                            }
+                        }
+                        if let slot = MealTiming.Slot.allCases.first(where: userProfile.mealTiming.isIncluded) {
+                            editableTime(slot)
+                        }
+                    } else {
+                        Text("Keep at least one meal. The planner uses only the selected meals.")
+                            .font(AppTypography.caption())
+                        ForEach(MealTiming.Slot.allCases, id: \.self) { slot in
+                            let isOn = userProfile.mealTiming.isIncluded(slot)
+                            Toggle(slot.rawValue.capitalized, isOn: Binding(
+                                get: { userProfile.mealTiming.isIncluded(slot) },
+                                set: { userProfile.mealTiming.setIncluded(slot, $0) }
+                            ))
+                            .disabled(isOn && userProfile.mealTiming.enabledSlots.count == 1)
+                            if selectedFastingType == .custom && isOn {
+                                editableTime(slot)
+                            }
                         }
                     }
                 }
             }
         }
+        .onAppear {
+            if let start = userProfile.mealTiming.windowStart,
+               let length = userProfile.mealTiming.windowLength {
+                feedingWindowStart = start
+                feedingWindowLength = length
+            }
+        }
     }
-    
+
+    private func editableTime(_ slot: MealTiming.Slot) -> some View {
+        DatePicker("\(slot.rawValue.capitalized) time", selection: Binding(
+            get: { userProfile.mealTiming.time(for: slot) },
+            set: { userProfile.mealTiming.setTime($0, for: slot) }
+        ), displayedComponents: .hourAndMinute)
+    }
+
     private func applyFastingSchedule(_ fastingType: FastingType) {
         let calendar = Calendar.current
         let today = Date()
@@ -138,9 +150,11 @@ struct MealTimingStepView: View {
             userProfile.mealTiming.dinnerTime = calendar.date(from: DateComponents(hour: 14, minute: 0)) ?? today
             userProfile.mealTiming.snackTime = calendar.date(from: DateComponents(hour: 14, minute: 0)) ?? today
         case .custom:
-            // Custom - don't change times
-            break
+            // Explicit custom clock values are restored by selectPreset.
+            return
         }
+        userProfile.mealTiming.windowStart = feedingWindowStart
+        userProfile.mealTiming.windowLength = feedingWindowLength
     }
     
     private func updateMealTimesFromWindow(start: Double, length: Double) {
@@ -151,6 +165,9 @@ struct MealTimingStepView: View {
         let safeStart = max(0, min(23, start))
         let safeLength = max(1, min(12, length))
         
+        userProfile.mealTiming.windowStart = safeStart
+        userProfile.mealTiming.windowLength = safeLength
+
         // Calculate meal times within the feeding window
         let breakfastHour = Int(safeStart)
         let lunchHour = Int(safeStart + safeLength * 0.4)
@@ -170,13 +187,9 @@ struct MealTimingStepView: View {
     }
 }
 
-enum FastingType: String, CaseIterable {
-    case sixteenEight = "16:8"
-    case fourteenTen = "14:10"
-    case twelveTwelve = "12:12"
-    case omad = "OMAD"
-    case custom = "Custom"
-    
+typealias FastingType = MealTiming.Preset
+
+extension MealTiming.Preset {
     var displayName: String {
         switch self {
         case .sixteenEight: return "16:8 Fasting"
@@ -192,7 +205,7 @@ enum FastingType: String, CaseIterable {
         case .sixteenEight: return "Fast 16 hours, eat 8 hours (12pm-8pm)"
         case .fourteenTen: return "Fast 14 hours, eat 10 hours (8am-6pm)"
         case .twelveTwelve: return "Fast 12 hours, eat 12 hours (7am-7pm)"
-        case .omad: return "One meal per day (2pm)"
+        case .omad: return "Choose one meal and its time"
         case .custom: return "Set your own meal times"
         }
     }
@@ -248,45 +261,6 @@ struct FastingOptionView: View {
             )
         }
         .buttonStyle(PlainButtonStyle())
-    }
-}
-
-struct MealTimeRow: View {
-    let title: String
-    @Binding var time: Date
-    let icon: String
-    
-    var body: some View {
-        HStack(spacing: Spacing.md) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundColor(AppColors.forestGreen)
-                .frame(width: 24)
-            
-            Text(title)
-                .font(AppTypography.body(.semibold))
-                .foregroundColor(AppColors.text)
-            
-            Spacer()
-            
-            Text(timeString)
-                .font(AppTypography.body())
-                .foregroundColor(AppColors.textSecondary)
-                .padding(.horizontal, Spacing.sm)
-                .padding(.vertical, Spacing.xs)
-                .background(AppColors.background)
-                .cornerRadius(CornerRadius.small)
-                .overlay(
-                    RoundedRectangle(cornerRadius: CornerRadius.small)
-                        .stroke(AppColors.forestGreen.opacity(0.3), lineWidth: 1)
-                )
-        }
-    }
-    
-    private var timeString: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: time)
     }
 }
 

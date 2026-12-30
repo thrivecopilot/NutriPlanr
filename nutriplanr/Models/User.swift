@@ -270,6 +270,99 @@ enum CuisineType: String, CaseIterable, Codable {
 }
 
 struct MealTiming: Codable {
+    enum Slot: String, CaseIterable, Codable { case breakfast, lunch, dinner, snack }
+    enum Preset: String, CaseIterable, Codable {
+        case sixteenEight = "16:8", fourteenTen = "14:10", twelveTwelve = "12:12"
+        case omad = "OMAD", custom = "Custom"
+    }
+
+    // Optional additions preserve the meaning of old profiles: do not infer a preset
+    // from matching clock times. Inclusion flags remain the planner's source of truth.
+    private(set) var preset: Preset?
+    private var multiMealSlots: Set<Slot>?
+    private var previousSingleSlot: Slot?
+    private var customTimes: [Slot: Date]?
+    var windowStart: Double?
+    var windowLength: Double?
+
+    var enabledSlots: Set<Slot> { Set(Slot.allCases.filter(isIncluded)) }
+
+    func isIncluded(_ slot: Slot) -> Bool {
+        switch slot {
+        case .breakfast: return includeBreakfast
+        case .lunch: return includeLunch
+        case .dinner: return includeDinner
+        case .snack: return includeSnacks
+        }
+    }
+
+    mutating func setIncluded(_ slot: Slot, _ included: Bool) {
+        // Single-meal mode uses its picker, never independent toggles.
+        guard preset != .omad else { return }
+        switch slot {
+        case .breakfast: includeBreakfast = included
+        case .lunch: includeLunch = included
+        case .dinner: includeDinner = included
+        case .snack: includeSnacks = included
+        }
+    }
+
+    private mutating func setSlots(_ slots: Set<Slot>) {
+        includeBreakfast = slots.contains(.breakfast)
+        includeLunch = slots.contains(.lunch)
+        includeDinner = slots.contains(.dinner)
+        includeSnacks = slots.contains(.snack)
+    }
+
+    mutating func selectSingleSlot(_ slot: Slot) {
+        guard preset == .omad else { return }
+        let existingTime = enabledSlots.count == 1 ? enabledSlots.first.map { time(for: $0) } : nil
+        previousSingleSlot = slot
+        setSlots([slot])
+        if let existingTime { setTime(existingTime, for: slot) }
+    }
+
+    mutating func selectPreset(_ new: Preset) {
+        guard preset != new else { return }
+        if preset == .custom {
+            customTimes = Dictionary(uniqueKeysWithValues: Slot.allCases.map { ($0, time(for: $0)) })
+        }
+        if new == .omad {
+            let current = enabledSlots
+            multiMealSlots = current
+            // Prefer an existing enabled slot, never silently re-enable an exclusion.
+            let remembered = previousSingleSlot.flatMap { current.contains($0) ? $0 : nil }
+            let single = remembered ?? (current.contains(.lunch) ? .lunch : nil)
+                ?? Slot.allCases.first(where: current.contains) ?? .lunch
+            setSlots([single])
+            previousSingleSlot = single
+        } else if preset == .omad, let multiMealSlots {
+            setSlots(multiMealSlots)
+        }
+        preset = new
+        if new == .custom, let customTimes {
+            for (slot, time) in customTimes { setTime(time, for: slot) }
+        }
+    }
+
+    func time(for slot: Slot) -> Date {
+        switch slot {
+        case .breakfast: return breakfastTime
+        case .lunch: return lunchTime
+        case .dinner: return dinnerTime
+        case .snack: return snackTime
+        }
+    }
+
+    mutating func setTime(_ date: Date, for slot: Slot) {
+        switch slot {
+        case .breakfast: breakfastTime = date
+        case .lunch: lunchTime = date
+        case .dinner: dinnerTime = date
+        case .snack: snackTime = date
+        }
+    }
+
     var intermittentFasting: Bool = false
     var fastingStartTime: Date = Calendar.current.date(from: DateComponents(hour: 20, minute: 0)) ?? Date()
     var fastingEndTime: Date = Calendar.current.date(from: DateComponents(hour: 8, minute: 0)) ?? Date()
