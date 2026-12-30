@@ -62,6 +62,7 @@ struct WelcomeStepView: View {
                         .cornerRadius(CornerRadius.medium)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .accessibilityIdentifier("onboarding.healthImport")
                     
                     // Manual Entry Option
                     Button(action: { 
@@ -98,6 +99,7 @@ struct WelcomeStepView: View {
                         )
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .accessibilityIdentifier("onboarding.manualEntry")
                 }
             }
             
@@ -111,8 +113,7 @@ struct WelcomeStepView: View {
                     VStack(spacing: Spacing.xs) {
                         BenefitRow(icon: "ruler", text: "Height and weight")
                         BenefitRow(icon: "calendar", text: "Age and gender")
-                        BenefitRow(icon: "figure.walk", text: "Activity level (estimated)")
-                        BenefitRow(icon: "heart", text: "Health trends and patterns")
+                        BenefitRow(icon: "figure.walk", text: "Confirm your activity level manually")
                     }
                 }
                 .padding(Spacing.md)

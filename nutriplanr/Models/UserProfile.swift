@@ -1,0 +1,133 @@
+import Foundation
+
+// MARK: - User Profile (Temporary structure for onboarding)
+struct UserProfile {
+    // Missing measurements are not sample values.
+    var height: Double = 0 // inches
+    var weight: Double = 0 // pounds
+    var age: Int = 0
+
+    var gender: Gender = .other {
+        didSet { hasGender = true }
+    }
+    var activityLevel: ActivityLevel = .moderate {
+        didSet { hasActivityLevel = true }
+    }
+    private(set) var hasGender = false
+    private(set) var hasActivityLevel = false
+    
+    // Goals
+    var primaryGoal: PrimaryGoal = .maintain
+    var goalIntensity: GoalIntensity = .moderate
+    var targetWeight: Double?
+    var healthImprovementGoals: Set<HealthImprovementGoal> = []
+    
+    // Preferences
+    var dietaryRestrictions: Set<DietaryRestriction> = []
+    var cuisinePreferences: Set<CuisineType> = []
+    var weeklyBudget: Double = 100.0
+    var mealTiming: MealTiming = MealTiming()
+    
+    // HealthKit
+    var useHealthKit: Bool = false
+    
+    // Computed properties for validation
+    var hasBasicInfo: Bool {
+        Self.isValidMeasurement(height) && Self.isValidMeasurement(weight) &&
+            age > 0 && hasGender && hasActivityLevel
+    }
+    
+    // Avoid non-finite values and values that can't be displayed as an Int.
+    static func isValidMeasurement(_ value: Double) -> Bool {
+        value.isFinite && value > 0 && value < Double(Int.max)
+    }
+
+    mutating func selectGender(_ value: Gender?) {
+        gender = value ?? .other
+        hasGender = value != nil
+    }
+
+    mutating func selectActivityLevel(_ value: ActivityLevel?) {
+        activityLevel = value ?? .moderate
+        hasActivityLevel = value != nil
+    }
+
+    // Apple Health does not guarantee that any read permission was granted.
+    // Import only actual valid values and leave missing inputs unconfirmed.
+    mutating func applyHealthImport(_ data: HealthKitData?) {
+        height = (data?.height).flatMap { Self.isValidMeasurement($0) ? $0 : nil } ?? 0
+        weight = (data?.weight).flatMap { Self.isValidMeasurement($0) ? $0 : nil } ?? 0
+        age = (data?.age).flatMap { $0 > 0 ? $0 : nil } ?? 0
+        gender = data?.gender ?? .other
+        hasGender = data?.gender != nil
+
+        // Do not estimate activity from the fact that Apple Health connected.
+        // The current service only fetches physical measurements and characteristics.
+        activityLevel = .moderate
+        hasActivityLevel = false
+        useHealthKit = height > 0 || weight > 0 || age > 0 || hasGender
+    }
+
+    var hasGoals: Bool {
+        primaryGoal != .maintain || (targetWeight != nil && targetWeight! > 0)
+    }
+    
+    var hasPreferences: Bool {
+        !dietaryRestrictions.isEmpty ||
+        !cuisinePreferences.isEmpty ||
+        weeklyBudget > 0
+    }
+    
+    func createUser() -> User {
+        return User(
+            height: height,
+            weight: weight,
+            age: age,
+            gender: gender,
+            activityLevel: activityLevel,
+            primaryGoal: primaryGoal,
+            goalIntensity: goalIntensity,
+            targetWeight: targetWeight,
+            dietaryRestrictions: dietaryRestrictions,
+            cuisinePreferences: cuisinePreferences,
+            weeklyBudget: weeklyBudget,
+            mealTiming: mealTiming,
+            healthImprovementGoals: healthImprovementGoals
+        )
+    }
+    
+    func calculateMaintenanceCalories() -> Double {
+        // Mifflin-St Jeor Equation (using inches and pounds)
+        let heightInCm = height * 2.54
+        let weightInKg = weight * 0.453592
+        
+        let bmr: Double
+        switch gender {
+        case .male:
+            bmr = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) + 5
+        case .female:
+            bmr = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) - 161
+        case .other:
+            // Use average of male and female calculations
+            let maleBMR = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) + 5
+            let femaleBMR = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) - 161
+            bmr = (maleBMR + femaleBMR) / 2
+        }
+        
+        return bmr * activityLevel.multiplier
+    }
+    
+    func calculateTargetCalories() -> Double {
+        let maintenance = calculateMaintenanceCalories()
+        switch primaryGoal {
+        case .loseWeight:
+            let deficit = goalIntensity.calorieDeficit
+            return maintenance - deficit
+        case .gainWeight:
+            let surplus = goalIntensity.calorieSurplus
+            return maintenance + surplus
+        case .maintain, .improveHealth:
+            return maintenance
+        }
+    }
+}

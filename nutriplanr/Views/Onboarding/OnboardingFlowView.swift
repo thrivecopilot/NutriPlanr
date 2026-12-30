@@ -23,7 +23,8 @@ struct OnboardingFlowView: View {
                     currentStep: $currentStep,
                     onNext: nextStep,
                     onPrevious: previousStep,
-                    onComplete: completeOnboarding
+                    onComplete: completeOnboarding,
+                    canProceed: currentStep != .basicInfo || userProfile.hasBasicInfo
                 )
                 .padding(Spacing.xl)
             }
@@ -38,7 +39,7 @@ struct OnboardingFlowView: View {
         switch currentStep {
         case .welcome:
             WelcomeStepView(useHealthKit: $useHealthKit, onSelection: {
-                // Handle selection and advance appropriately
+                // Always confirm basic information before entering Goals.
                 if useHealthKit {
                     // Go to HealthKit step
                     currentStep = .healthKit
@@ -48,12 +49,13 @@ struct OnboardingFlowView: View {
                 }
             })
         case .healthKit:
-            HealthKitStepView(userProfile: $userProfile, onSyncComplete: {
-                // Auto-advance to Goals after HealthKit sync
-                currentStep = .goals
+            HealthKitStepView(onImport: { data in
+                guard currentStep == .healthKit else { return }
+                userProfile.applyHealthImport(data)
+                currentStep = .basicInfo
             })
         case .basicInfo:
-            BasicInfoStepView(userProfile: $userProfile)
+            BasicInfoStepView(userProfile: $userProfile, reviewingHealthImport: useHealthKit)
         case .goals:
             GoalsStepView(userProfile: $userProfile)
         case .dietaryPreferences:
@@ -67,28 +69,9 @@ struct OnboardingFlowView: View {
         }
     }
     
-    private func canProceedToNextStep() -> Bool {
-        switch currentStep {
-        case .welcome:
-            return true
-        case .healthKit:
-            return true // HealthKit is optional
-        case .basicInfo:
-            return userProfile.hasBasicInfo
-        case .goals:
-            return userProfile.hasGoals
-        case .dietaryPreferences:
-            return true // Dietary preferences are optional
-        case .mealTiming:
-            return true // Meal timing is optional
-        case .budget:
-            return true // Budget is optional
-        case .summary:
-            return true
-        }
-    }
-    
     private func nextStep() {
+        // The Health Data step's footer is an explicit manual-entry path.
+        guard currentStep != .basicInfo || userProfile.hasBasicInfo else { return }
         withAnimation(.easeInOut(duration: 0.3)) {
             if let next = currentStep.next {
                 currentStep = next
@@ -106,15 +89,10 @@ struct OnboardingFlowView: View {
                 // Go back to welcome
                 currentStep = .welcome
             case .basicInfo:
-                // Go back to welcome
+                // Return to the import choice or manual entry choice.
                 currentStep = .welcome
             case .goals:
-                // Go back to the appropriate previous step based on flow
-                if useHealthKit {
-                    currentStep = .healthKit
-                } else {
-                    currentStep = .basicInfo
-                }
+                currentStep = .basicInfo
             case .dietaryPreferences:
                 currentStep = .goals
             case .mealTiming:
@@ -128,6 +106,10 @@ struct OnboardingFlowView: View {
     }
     
     private func completeOnboarding() {
+        guard userProfile.hasBasicInfo else {
+            currentStep = .basicInfo
+            return
+        }
         // Create user from profile
         let user = userProfile.createUser()
         appStateManager.user = user
@@ -165,99 +147,6 @@ enum OnboardingStep: Int, CaseIterable {
     
     var previous: OnboardingStep? {
         OnboardingStep(rawValue: rawValue - 1)
-    }
-}
-
-// MARK: - User Profile (Temporary structure for onboarding)
-struct UserProfile {
-    // Basic Info - Updated to US Imperial defaults
-    var height: Double = 72.0 // inches (6'0")
-    var weight: Double = 180.0 // pounds
-    var age: Int = 30
-    var gender: Gender = .other
-    var activityLevel: ActivityLevel = .moderate
-    
-    // Goals
-    var primaryGoal: PrimaryGoal = .maintain
-    var goalIntensity: GoalIntensity = .moderate
-    var targetWeight: Double?
-    var healthImprovementGoals: Set<HealthImprovementGoal> = []
-    
-    // Preferences
-    var dietaryRestrictions: Set<DietaryRestriction> = []
-    var cuisinePreferences: Set<CuisineType> = []
-    var weeklyBudget: Double = 100.0
-    var mealTiming: MealTiming = MealTiming()
-    
-    // HealthKit
-    var useHealthKit: Bool = false
-    
-    // Computed properties for validation
-    var hasBasicInfo: Bool {
-        height > 0 && weight > 0 && age > 0
-    }
-    
-    var hasGoals: Bool {
-        primaryGoal != .maintain || (targetWeight != nil && targetWeight! > 0)
-    }
-    
-    var hasPreferences: Bool {
-        !dietaryRestrictions.isEmpty ||
-        !cuisinePreferences.isEmpty ||
-        weeklyBudget > 0
-    }
-    
-    func createUser() -> User {
-        return User(
-            height: height,
-            weight: weight,
-            age: age,
-            gender: gender,
-            activityLevel: activityLevel,
-            primaryGoal: primaryGoal,
-            goalIntensity: goalIntensity,
-            targetWeight: targetWeight,
-            dietaryRestrictions: dietaryRestrictions,
-            cuisinePreferences: cuisinePreferences,
-            weeklyBudget: weeklyBudget,
-            mealTiming: mealTiming,
-            healthImprovementGoals: healthImprovementGoals
-        )
-    }
-    
-    func calculateMaintenanceCalories() -> Double {
-        // Mifflin-St Jeor Equation (using inches and pounds)
-        let heightInCm = height * 2.54
-        let weightInKg = weight * 0.453592
-        
-        let bmr: Double
-        switch gender {
-        case .male:
-            bmr = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) + 5
-        case .female:
-            bmr = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) - 161
-        case .other:
-            // Use average of male and female calculations
-            let maleBMR = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) + 5
-            let femaleBMR = 10 * weightInKg + 6.25 * heightInCm - 5 * Double(age) - 161
-            bmr = (maleBMR + femaleBMR) / 2
-        }
-        
-        return bmr * activityLevel.multiplier
-    }
-    
-    func calculateTargetCalories() -> Double {
-        let maintenance = calculateMaintenanceCalories()
-        switch primaryGoal {
-        case .loseWeight:
-            let deficit = goalIntensity.calorieDeficit
-            return maintenance - deficit
-        case .gainWeight:
-            let surplus = goalIntensity.calorieSurplus
-            return maintenance + surplus
-        case .maintain, .improveHealth:
-            return maintenance
-        }
     }
 }
 

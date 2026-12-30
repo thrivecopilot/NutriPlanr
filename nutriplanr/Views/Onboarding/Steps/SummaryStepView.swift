@@ -142,16 +142,9 @@ struct HealthKitSummaryCard: View {
         ) {
             VStack(spacing: Spacing.sm) {
                 SummaryRow(
-                    label: "HealthKit Sync",
-                    value: userProfile.useHealthKit ? "Enabled" : "Disabled"
+                    label: "Apple Health import",
+                    value: userProfile.useHealthKit ? "Used available details" : "Not used"
                 )
-                
-                if userProfile.useHealthKit {
-                    SummaryRow(
-                        label: "Data Types",
-                        value: "Height, Weight, Age, Gender, Activity"
-                    )
-                }
             }
         }
     }
