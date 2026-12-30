@@ -106,15 +106,18 @@ struct Ingredient: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
     var category: IngredientCategory
+    /// State of the weighed ingredient, not a claim about its as-purchased weight.
+    var preparationState: String?
     var nutritionalInfo: NutritionalInfo
     var isAllergen: Bool
     var tags: Set<String>
     
     init(id: UUID = UUID(), name: String, category: IngredientCategory, nutritionalInfo: NutritionalInfo,
-         isAllergen: Bool = false, tags: Set<String> = []) {
+         isAllergen: Bool = false, tags: Set<String> = [], preparationState: String? = nil) {
         self.id = id
         self.name = name
         self.category = category
+        self.preparationState = preparationState
         self.nutritionalInfo = nutritionalInfo
         self.isAllergen = isAllergen
         self.tags = tags

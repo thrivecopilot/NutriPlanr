@@ -6,13 +6,13 @@ enum DevelopmentRecipeCatalog {
     static func load() throws -> RecipeCatalog {
         let grain = Ingredient(id: id(1, 1), name: "Cooked grain (fixture)", category: .grains,
             nutritionalInfo: NutritionalInfo(caloriesPer100g: 120, proteinPer100g: 4,
-                carbohydratesPer100g: 22, fatPer100g: 2, fiberPer100g: 3, sugarPer100g: 1, sodiumPer100g: 10))
+                carbohydratesPer100g: 22, fatPer100g: 2, fiberPer100g: 3, sugarPer100g: 1, sodiumPer100g: 10), preparationState: "Cooked")
         let beans = Ingredient(id: id(1, 2), name: "Cooked beans (fixture)", category: .legumes,
             nutritionalInfo: NutritionalInfo(caloriesPer100g: 140, proteinPer100g: 8,
-                carbohydratesPer100g: 24, fatPer100g: 1, fiberPer100g: 6, sugarPer100g: 2, sodiumPer100g: 20))
+                carbohydratesPer100g: 24, fatPer100g: 1, fiberPer100g: 6, sugarPer100g: 2, sodiumPer100g: 20), preparationState: "Cooked")
         let chicken = Ingredient(id: id(1, 3), name: "Cooked chicken (fixture)", category: .protein,
             nutritionalInfo: NutritionalInfo(caloriesPer100g: 165, proteinPer100g: 30,
-                carbohydratesPer100g: 0, fatPer100g: 5, fiberPer100g: 0, sugarPer100g: 0, sodiumPer100g: 40))
+                carbohydratesPer100g: 0, fatPer100g: 5, fiberPer100g: 0, sugarPer100g: 0, sodiumPer100g: 40), preparationState: "Cooked")
 
         let beanBowl = try recipe(1, "Bean and grain bowl", .mexican, [.vegan, .vegetarian], servings: 2, [
             RecipeIngredient(id: id(3, 1), ingredient: grain, quantity: 300, unit: .grams),
