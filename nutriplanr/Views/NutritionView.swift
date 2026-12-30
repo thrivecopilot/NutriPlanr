@@ -85,7 +85,7 @@ struct NutritionView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 if let profile = store.confirmedSavedProfile(current: current, completed: completed) {
-                    Text("Age: \(profile.age). Height: \(profile.height.formatted()) in. Weight: \(profile.weight.formatted()) lb. Activity: \(profile.activityLevel.displayName). Goal: \(profile.primaryGoal.displayName). Restrictions: \(profile.dietaryRestrictions.isEmpty ? "None selected" : profile.dietaryRestrictions.map(\.displayName).sorted().joined(separator: ", ")). Included meals: \(MealTiming.Slot.allCases.filter(profile.mealTiming.isIncluded).map { $0.rawValue.capitalized }.joined(separator: ", ")). Confirm these details before generating. Sample data is not dietary advice.")
+                    Text("Age: \(profile.age). Height: \(profile.height.formatted()) in. Weight: \(profile.weight.formatted()) lb. Activity: \(profile.activityLevel.displayName). Goal: \(profile.primaryGoal.displayName). Restrictions: \(profile.dietaryRestrictions.isEmpty ? "None selected" : profile.dietaryRestrictions.map(\.displayName).sorted().joined(separator: ", ")). Included meals: \(MealTiming.Slot.allCases.filter(profile.mealTiming.isIncluded).map { $0.rawValue.capitalized }.joined(separator: ", ")). Generating replaces any saved week, including your meal edits. Sample data is not dietary advice.")
                 } else {
                     Text("Complete and save your profile first.")
                 }
