@@ -2,9 +2,7 @@ import Foundation
 
 /// Offline planner. The caller confirms the profile before constructing a request.
 enum WeeklyPlanner {
-    enum Slot: String, CaseIterable, Codable {
-        case breakfast, lunch, dinner, snack
-    }
+    typealias Slot = MealTiming.Slot
 
     struct Targets: Codable, Equatable {
         var calories: Double
@@ -32,11 +30,7 @@ enum WeeklyPlanner {
         /// Uses only the existing calorie policy. No macro, allergy, price or timing assumptions.
         init(confirmedProfile user: User) {
             let timing = user.mealTiming
-            var slots = Set<Slot>()
-            if timing.includeBreakfast { slots.insert(.breakfast) }
-            if timing.includeLunch { slots.insert(.lunch) }
-            if timing.includeDinner { slots.insert(.dinner) }
-            if timing.includeSnacks { slots.insert(.snack) }
+            let slots = timing.enabledSlots
             self.init(targets: Targets(calories: user.targetCalories),
                       restrictions: user.dietaryRestrictions, slots: slots)
         }
