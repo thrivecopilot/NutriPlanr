@@ -1,7 +1,25 @@
+import Foundation
 import Testing
 @testable import nutriplanr
 
 struct HealthImportTests {
+    @Test func profileReviewUsesStoredUnitsAndKeepsFractionalValues() {
+        let us = Locale(identifier: "en_US")
+        var profile = UserProfile()
+        profile.height = 66
+        profile.weight = 140
+        #expect(profile.summaryHeight(locale: us) == "66 in")
+        #expect(profile.summaryWeight(locale: us) == "140 lb")
+        #expect(profile.summaryTargetWeight(locale: us) == nil)
+        profile.height = 66.25
+        profile.weight = 140.5
+        profile.targetWeight = 145.75
+        #expect(profile.summaryHeight(locale: us) == "66.25 in")
+        #expect(profile.summaryWeight(locale: us) == "140.5 lb")
+        #expect(profile.summaryTargetWeight(locale: us) == "145.75 lb")
+        #expect(profile.createUser().targetWeight == 145.75)
+    }
+
     @Test func deniedOrUnavailableImportRequiresManualEntry() {
         var profile = UserProfile()
         profile.applyHealthImport(nil)

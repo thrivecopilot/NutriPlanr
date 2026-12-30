@@ -131,3 +131,22 @@ struct UserProfile {
         }
     }
 }
+
+extension UserProfile {
+    // Storage and onboarding entry use inches and pounds. Format only for display.
+    func summaryHeight(locale: Locale = .current) -> String {
+        "\(Self.displayNumber(height, locale: locale)) in"
+    }
+
+    func summaryWeight(locale: Locale = .current) -> String {
+        "\(Self.displayNumber(weight, locale: locale)) lb"
+    }
+
+    func summaryTargetWeight(locale: Locale = .current) -> String? {
+        targetWeight.map { "\(Self.displayNumber($0, locale: locale)) lb" }
+    }
+
+    private static func displayNumber(_ value: Double, locale: Locale) -> String {
+        value.formatted(.number.locale(locale).precision(.fractionLength(0...2)))
+    }
+}
