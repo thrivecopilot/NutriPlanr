@@ -1,0 +1,57 @@
+{
+  "name": "Lemon tomato chickpea cups",
+  "recipe_key": "review-lemon-tomato-chickpea-cups-v1",
+  "review_status": "UNREVIEWED",
+  "reviewer": null,
+  "review_date": null,
+  "servings": 2,
+  "measured_batch_yield_g": null,
+  "approved_dietary_tags": [],
+  "instructions": [
+    "Drain the canned chickpeas without rinsing and weigh the drained solids. Dice the tomato and weigh the edible pieces. Squeeze and weigh the lemon juice separately.",
+    "Fold the three ingredients together, keeping the tomato juices. Split the mixture evenly between two cups. No salt, dressing or other ingredients are included in the calculation."
+  ],
+  "lines": [
+    {
+      "fdc_id": 173800,
+      "edible_g": "200",
+      "required_state": "canned chickpeas, drained solids, not rinsed",
+      "purchase_form": "canned chickpeas in liquid",
+      "as_purchased_g": null
+    },
+    {
+      "fdc_id": 170457,
+      "edible_g": "160",
+      "required_state": "ripe red tomato, raw edible portion",
+      "purchase_form": "whole red tomato",
+      "as_purchased_g": null
+    },
+    {
+      "fdc_id": 167747,
+      "edible_g": "20",
+      "required_state": "raw lemon juice",
+      "purchase_form": "whole lemon",
+      "as_purchased_g": null
+    }
+  ],
+  "expected": {
+    "batch": {
+      "1003": "15.578",
+      "1004": "5.908",
+      "1005": "52.604",
+      "1008": "311.2",
+      "1079": "14.78",
+      "1093": "500.2",
+      "2000": "12.732"
+    },
+    "per_serving": {
+      "1003": "7.789",
+      "1004": "2.954",
+      "1005": "26.302",
+      "1008": "155.6",
+      "1079": "7.39",
+      "1093": "250.1",
+      "2000": "6.366"
+    }
+  }
+}
