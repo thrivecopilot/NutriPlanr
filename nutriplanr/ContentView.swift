@@ -12,11 +12,12 @@ struct ContentView: View {
     
     var body: some View {
         Group {
-            if appStateManager.isOnboardingComplete {
-                // Main app content - Home Page
+            switch appStateManager.destination {
+            case .home:
                 HomeView()
-            } else {
-                // Show onboarding flow
+            case .recovery:
+                ProfileRecoveryView()
+            case .onboarding:
                 OnboardingFlowView()
             }
         }

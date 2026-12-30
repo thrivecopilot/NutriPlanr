@@ -290,6 +290,7 @@ struct QuickActionButton: View {
 }
 
 struct ProfileView: View {
+    @State private var isEditing = false
     @EnvironmentObject var appStateManager: AppStateManager
     
     var body: some View {
@@ -314,6 +315,10 @@ struct ProfileView: View {
                         }
                         .padding(.top, Spacing.lg)
                         
+                        Button("Edit profile") { isEditing = true }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("editProfile")
+
                         // Profile Details
                         VStack(spacing: Spacing.md) {
                             ProfileDetailRow(title: "Height", value: user.heightInFeetAndInches)
@@ -373,6 +378,9 @@ struct ProfileView: View {
             }
             .background(AppColors.lightGreenTint)
             .navigationBarHidden(true)
+            .sheet(isPresented: $isEditing) {
+                ProfileRevisionView(original: appStateManager.user)
+            }
         }
     }
 }
