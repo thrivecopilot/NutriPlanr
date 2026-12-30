@@ -3,6 +3,27 @@ import XCTest
 
 final class WeeklyPlanUITests: XCTestCase {
     @MainActor
+    func testSwapToAnotherEligibleRecipe() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset", "-weeklyPlanUITestUnrestricted"]
+        app.launch()
+        app.tabBars.buttons["Nutrition"].tap()
+        app.buttons["weeklyPlanGenerate"].tap()
+        app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
+        let row = app.descendants(matching: .any)["meal-1-breakfast"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let names = ["Bean and grain bowl", "Chicken and grain bowl"]
+        _ = try XCTUnwrap(names.first { row.label.contains($0) })
+        let replacement = try XCTUnwrap(names.first { !row.label.contains($0) })
+        app.buttons["editMeal-1-breakfast"].tap()
+        app.buttons["mealRecipe"].tap()
+        app.buttons[replacement].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains(replacement))
+    }
+
+    @MainActor
     func testRestrictedMealEditCancelSaveAndRelaunch() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset"]

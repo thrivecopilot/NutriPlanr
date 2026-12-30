@@ -3,6 +3,8 @@ import Foundation
 import Testing
 @testable import nutriplanr
 
+// Avoid flooding Foundation preferences with concurrent suite creation during the corruption matrix.
+@Suite(.serialized)
 struct WeeklyMealEditTests {
     typealias Meal = WeeklyPlanner.Meal
     private let key = "weeklyPlan.development.v1"

@@ -160,6 +160,7 @@ struct NutritionView: View {
                                     .foregroundColor(AppColors.textSecondary)
                             }
                             .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("meal-\(day.number)-\(meal.slot.rawValue)")
                             #if DEBUG
                             if let profile = appStateManager.user {
                                 Button("Edit meal") {
@@ -223,6 +224,8 @@ private struct MealEditSheet: View {
                         Picker("Recipe", selection: $recipeID) {
                             ForEach(recipes, id: \.id) { recipe in Text(recipe.name).tag(recipe.id) }
                         }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("mealRecipe")
                     }
                 }
                 Section("Servings") {
