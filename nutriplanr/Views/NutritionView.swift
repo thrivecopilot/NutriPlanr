@@ -113,6 +113,12 @@ struct NutritionView: View {
             Text("Macro totals are shown, but macro targets, grocery budget, cuisine preferences and fasting schedule are not evaluated in this preview.")
                 .font(AppTypography.caption())
                 .foregroundColor(AppColors.textSecondary)
+            #if DEBUG
+            NavigationLink(destination: GroceryListView(week: week, catalog: catalog)) {
+                Label("View grocery list", systemImage: "cart")
+            }
+            .accessibilityIdentifier("weeklyGroceryList")
+            #endif
             ForEach(week.days, id: \.number) { day in
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     Text("Day \(day.number)")

@@ -22,3 +22,16 @@ source ingredient key, preparation state, units, yields, dataset version, and
 review date. Verify weights and per-serving totals, and separately review dietary and allergen
 tags before enabling a production catalog. Keep persistent IDs independent of titles
 and source order; explicitly migrate changed identities and incompatible units.
+
+## Internal grocery preview
+The grocery list reads the displayed saved week. For each selected recipe, multiply its
+whole-batch ingredient weights by planned portions divided by batch servings. Repeated
+uses of the same ingredient ID, preparation state and line note add together in grams.
+Cooked and dry ingredients have distinct identities; a reused ID with conflicting
+metadata fails catalog validation. If prep state is missing, keep separate recipe
+lines separate, even if the names match. Never infer a state from a display name.
+
+These are recipe preparation amounts. A verified shopping amount needs a
+documented purchase form and conversion/yield; even a known cooked weight is not
+evidence of the raw weight to buy. Neither purchase conversions nor prices are
+available in this preview. No grocery list or sample recipe data is exposed in Release.

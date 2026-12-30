@@ -33,6 +33,14 @@ final class WeeklyPlanUITests: XCTestCase {
         app.tabBars.buttons["Nutrition"].tap()
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertTrue(day.exists)
+        let grocery = app.buttons["weeklyGroceryList"]
+        XCTAssertTrue(grocery.waitForExistence(timeout: 5))
+        grocery.tap()
+        XCTAssertTrue(app.navigationBars["Grocery list"].waitForExistence(timeout: 5))
+        let preparationRow = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Recipe amount:", "Amount to buy: not verified")
+        ).first
+        XCTAssertTrue(preparationRow.waitForExistence(timeout: 5))
     }
 }
 #endif
