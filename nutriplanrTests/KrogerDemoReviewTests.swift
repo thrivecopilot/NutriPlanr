@@ -19,8 +19,10 @@ struct KrogerDemoReviewTests {
         model.rows[1].skip = true
         model.rows[2].skip = true
         #expect(model.entries()?.first?.count == 2)
-        #expect(model.simulateAdd())
-        #expect(!model.simulateAdd())
+        let firstAdd = model.simulateAdd()
+        let secondAdd = model.simulateAdd()
+        #expect(firstAdd)
+        #expect(!secondAdd)
     }
     @Test func unavailableCannotEnterCartAndStoreChangeRevokesDecisions() {
         var model = review()
@@ -49,7 +51,8 @@ struct KrogerDemoReviewTests {
         model.rows[1].skip = true
         for invalid in ["", "0", "-1", "2.5", "1000", "1e2"] {
             model.rows[0].count = invalid
-            #expect(!model.simulateAdd())
+            let added = model.simulateAdd()
+            #expect(!added)
         }
     }
 }
