@@ -104,6 +104,17 @@ struct ShoppingReviewView: View {
                         if preview.list.items.contains(where: { $0.amount == nil }) {
                             Text("Some purchase amounts are not set. This list can be shared as text, but cannot be sent to a shopping provider.").font(.footnote).foregroundStyle(.secondary)
                         }
+                        #if DEBUG
+                        Section("Retailer preview") {
+                            NavigationLink {
+                                KrogerDemoReviewView(list: preview.list)
+                            } label: {
+                                Label("Kroger / Ralphs (offline demo)", systemImage: "cart")
+                            }
+                            .accessibilityIdentifier("krogerDemo")
+                            Text("Instacart connection not configured.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        #endif
                         Section {
                             ShareLink(item: preview.list.text) { Label("Share selected list", systemImage: "square.and.arrow.up") }
                                 .accessibilityIdentifier("shareReviewedShoppingList")
