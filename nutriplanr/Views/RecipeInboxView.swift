@@ -12,7 +12,17 @@ struct RecipeInboxView: View {
     @State private var editing: InstagramDraft?
     @State private var error: String?
     @State private var readable = true
-    private struct Review: Identifiable { let id = UUID(); let groups: [InstagramReviewGroup] }
+    private struct Review: Identifiable {
+        let id = UUID()
+        let groups: [InstagramReviewGroup]
+        let savedByID: [String: InstagramDraft]
+    }
+
+    private func beginReview(_ groups: [InstagramReviewGroup]) throws {
+        let saved = try store.load()
+        drafts = saved
+        review = Review(groups: groups, savedByID: Dictionary(uniqueKeysWithValues: saved.map { ($0.id, $0) }))
+    }
 
     var body: some View {
         NavigationStack {
@@ -22,7 +32,7 @@ struct RecipeInboxView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         .accessibilityIdentifier("inboxURL")
                     Button("Review link") {
-                        attempt { review = Review(groups: try InstagramRecipeImport.copied(copied)) }
+                        attempt { try beginReview(InstagramRecipeImport.copied(copied)) }
                     }.disabled(copied.isEmpty)
                     Button("Choose Saved JSON file") { picking = true }
                     if loading { ProgressView("Reading file…") }
@@ -62,14 +72,14 @@ struct RecipeInboxView: View {
                             let groups = try await Task.detached(priority: .userInitiated) {
                                 try InstagramRecipeImport.readFile(url)
                             }.value
-                            review = Review(groups: groups)
+                            try beginReview(groups)
                         } catch let e { error = message(e) }
                     }
                 }
             }
             .sheet(item: $review) { batch in
-                InboxReviewView(groups: batch.groups) { selected in
-                    try store.add(selected)
+                InboxReviewView(groups: batch.groups, savedByID: batch.savedByID) { selected in
+                    try store.add(selected, expecting: batch.savedByID)
                     drafts = try store.load()
                     copied = ""
                 }
@@ -100,13 +110,18 @@ private func message(_ e: Error) -> String {
 private struct InboxReviewView: View {
     @Environment(\.dismiss) private var dismiss
     let groups: [InstagramReviewGroup]
+    let savedByID: [String: InstagramDraft]
     let onSave: ([InstagramDraft]) throws -> Void
     @State private var groupIndex = 0
     @State private var selected = Set<String>()
     @State private var error: String?
     private var group: InstagramReviewGroup { groups[groupIndex] }
+    private func preview(_ post: InstagramDraft) -> InstagramDraftImportPreview {
+        InstagramDraftImportPreview(post, existing: savedByID[post.id])
+    }
 
     var body: some View {
+        let changed = group.entries.filter { selected.contains($0.id) && preview($0).changesInbox }
         NavigationStack {
             List {
                 if groups.count > 1 {
@@ -123,6 +138,7 @@ private struct InboxReviewView: View {
                         }
                     }
                     ForEach(group.entries) { draft in
+                        let outcome = preview(draft)
                         HStack {
                             Button {
                                 if !selected.insert(draft.id).inserted { selected.remove(draft.id) }
@@ -130,10 +146,18 @@ private struct InboxReviewView: View {
                                 HStack {
                                     Image(systemName: selected.contains(draft.id) ? "checkmark.circle.fill" : "circle")
                                     VStack(alignment: .leading) {
-                                        Text(draft.displayName)
-                                        if !draft.ingredients.isEmpty {
-                                            Text(draft.ingredients).font(.caption).foregroundStyle(.secondary)
-                                        } else { Text("Link only").font(.caption).foregroundStyle(.secondary) }
+                                        Text(outcome.result.displayName)
+                                        if outcome.alreadySaved {
+                                            Text("Already saved. Your ingredients and notes stay unchanged.").font(.caption)
+                                            Text(outcome.addedFolders.isEmpty ? "No changes." : "Add to: \(outcome.addedFolders.joined(separator: ", ")).")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        if !outcome.result.ingredients.isEmpty {
+                                            Text(outcome.result.ingredients).font(.caption).foregroundStyle(.secondary)
+                                        } else {
+                                            Text(outcome.alreadySaved ? "No saved ingredients." : "Link only")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -158,8 +182,9 @@ private struct InboxReviewView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save (\(selected.count))") {
-                        do { try onSave(group.entries.filter { selected.contains($0.id) }); dismiss() }
+                    Button(changed.isEmpty && !selected.isEmpty ? "Done" : "Save (\(changed.count))") {
+                        if changed.isEmpty { dismiss(); return }
+                        do { try onSave(changed); dismiss() }
                         catch let e { error = message(e) }
                     }.disabled(selected.isEmpty).accessibilityIdentifier("saveInboxSelection")
                 }
