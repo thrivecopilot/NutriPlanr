@@ -1,0 +1,37 @@
+name: NutriPlanr shopping handoff check
+on:
+  push:
+    branches: [codex/27-shopping-native-check]
+permissions: {}
+jobs:
+  simulator:
+    if: github.repository == 'thrivecopilot/NutriPlanr' && github.event.repository.private == false
+    runs-on: macos-15-intel
+    timeout-minutes: 32
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Verify public feature source and test provider contract offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-checkout https://github.com/thrivecopilot/NutriPlanr.git grocery-source
+          cd grocery-source
+          git checkout --detach 92cca4f0f32163b74b993c5461ab1d353c7a0572
+          test "$(git rev-parse 'HEAD^{tree}')" = afa517eb1fb4b378516ecd57d6169fc1600816cb
+          echo "SRC=$PWD" >> "$GITHUB_ENV"
+          node --test server/shopping/instacart.test.mjs
+      - name: Boot iPhone 16 and run six model tests and one synthetic shopping journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          id=$(python3 -c 'import json,sys; print(next(x["udid"] for x in json.load(open(sys.argv[1]))["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-18-5"] if x["isAvailable"] and x["name"]=="iPhone 16"))' "$RUNNER_TEMP/simulators.json")
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$RUNNER_TEMP/Derived" -parallel-testing-enabled NO -only-testing:nutriplanrTests/ShoppingDraftTests -only-testing:nutriplanrUITests/ShoppingReviewUITests -resultBundlePath "$RUNNER_TEMP/shopping.xcresult" CODE_SIGN_IDENTITY=- test
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/shopping.xcresult" > "$RUNNER_TEMP/summary.json"
+          python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s); assert s["passedTests"] == 7 and s["failedTests"] == 0' "$RUNNER_TEMP/summary.json"
