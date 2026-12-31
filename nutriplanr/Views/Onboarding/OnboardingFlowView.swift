@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OnboardingFlowView: View {
     @EnvironmentObject var appStateManager: AppStateManager
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var currentStep: OnboardingStep = .welcome
     @State private var userProfile = UserProfile()
     @State private var useHealthKit: Bool = false
@@ -9,24 +10,16 @@ struct OnboardingFlowView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Progress indicator
-                OnboardingProgressView(currentStep: currentStep)
-                
-                // Step content
+                if !scrollBasicNavigation {
+                    OnboardingProgressView(currentStep: currentStep)
+                }
                 stepContent
-                    .padding(Spacing.xl)
-                
-                Spacer()
-                
-                // Navigation buttons
-                OnboardingNavigationView(
-                    currentStep: $currentStep,
-                    onNext: nextStep,
-                    onPrevious: previousStep,
-                    onComplete: completeOnboarding,
-                    canProceed: currentStep != .basicInfo || userProfile.hasBasicInfo
-                )
-                .padding(Spacing.xl)
+                    .padding(.horizontal, Spacing.xl)
+                    .padding(.vertical, scrollBasicNavigation ? 0 : Spacing.xl)
+                if !scrollBasicNavigation {
+                    Spacer()
+                    navigation.padding(Spacing.xl)
+                }
             }
             .background(AppColors.lightGreenTint)
             .navigationBarHidden(true)
@@ -34,6 +27,21 @@ struct OnboardingFlowView: View {
         .navigationViewStyle(StackNavigationViewStyle())
     }
     
+    // In landscape the keyboard leaves too little space between two fixed bars.
+    private var scrollBasicNavigation: Bool {
+        verticalSizeClass == .compact && currentStep == .basicInfo
+    }
+
+    private var navigation: OnboardingNavigationView {
+        OnboardingNavigationView(
+            currentStep: $currentStep,
+            onNext: nextStep,
+            onPrevious: previousStep,
+            onComplete: completeOnboarding,
+            canProceed: currentStep != .basicInfo || userProfile.hasBasicInfo
+        )
+    }
+
     @ViewBuilder
     private var stepContent: some View {
         switch currentStep {
@@ -55,7 +63,8 @@ struct OnboardingFlowView: View {
                 currentStep = .basicInfo
             })
         case .basicInfo:
-            BasicInfoStepView(userProfile: $userProfile, reviewingHealthImport: useHealthKit)
+            BasicInfoStepView(userProfile: $userProfile, reviewingHealthImport: useHealthKit,
+                              scrollingNavigation: scrollBasicNavigation ? navigation : nil)
         case .goals:
             GoalsStepView(userProfile: $userProfile)
         case .dietaryPreferences:
