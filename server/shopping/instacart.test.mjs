@@ -43,3 +43,29 @@ test('provider errors and malformed destinations never return a success link',as
     await assert.rejects(createDevelopmentList(review(item),{...options,transport:async()=>response}));
   }
 });
+
+// Recipe input must pass the same explicit-count and allowlist gates. No
+// source permalink, folder, recipe title, notes or preparation amounts belong
+// in the provider payload.
+test('reviewed recipe names and counts use the same development adapter', async () => {
+  const recipe = { ...review(item), source: 'recipe' };
+  let calls = 0;
+  const transport = async (_url, init) => {
+    calls++;
+    assert.deepEqual(JSON.parse(init.body), {
+      title:'NutriPlanr shopping list', link_type:'shopping_list', expires_in:1,
+      line_items:[{name:'Canned beans',quantity:2,unit:'package'}]
+    });
+    return {ok:true,json:async()=>({products_link_url:'https://www.instacart.com/store/shopping_lists/test'})};
+  };
+  for (const unknown of [
+    {...recipe, sourceURL:'https://example.invalid/private'},
+    {...recipe, folder:'private fixture'},
+    {...recipe, items:[{name:'Rice'}]},
+    {...recipe, items:[{...item,recipeGrams:275}]},
+    {...recipe, items:[{...item,amount:{quantity:2,unit:'cup'}}]}
+  ]) await assert.rejects(createDevelopmentList(unknown,{...options,transport}));
+  assert.equal(calls,0);
+  await createDevelopmentList(recipe,{...options,transport});
+  assert.equal(calls,1);
+});

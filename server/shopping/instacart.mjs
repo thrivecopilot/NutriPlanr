@@ -7,8 +7,8 @@ const exactKeys = (obj, keys) => obj !== null && typeof obj === 'object'
 
 export function buildDevelopmentList(review) {
   if (!exactKeys(review, ['version', 'source', 'items']) || review.version !== 1
-      || review.source !== 'sample' || !Array.isArray(review.items)
-      || review.items.length < 1 || review.items.length > 100) throw Error('Invalid sample review');
+      || !['sample', 'recipe'].includes(review.source) || !Array.isArray(review.items)
+      || review.items.length < 1 || review.items.length > 100) throw Error('Invalid shopping review');
   const seen = new Set();
   const line_items = Array.from(review.items, item => {
     if (!exactKeys(item, ['name', 'amount']) || typeof item.name !== 'string'
@@ -26,7 +26,8 @@ export function buildDevelopmentList(review) {
     }
     return { name: item.name, quantity: a.quantity, unit: a.unit };
   });
-  return { title: 'NutriPlanr sample shopping list', link_type: 'shopping_list', expires_in: 1, line_items };
+  return { title: review.source === 'sample' ? 'NutriPlanr sample shopping list' : 'NutriPlanr shopping list',
+    link_type: 'shopping_list', expires_in: 1, line_items };
 }
 
 // Narrow transport boundary for an authenticated development backend; this
