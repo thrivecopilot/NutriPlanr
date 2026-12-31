@@ -1,3 +1,4 @@
+# Isolated, source-pinned preflight. No secrets, deployment or artifacts.
 name: NutriPlanr shopping handoff check
 on:
   push:
