@@ -1,0 +1,93 @@
+import XCTest
+
+final class HealthImportUITests: XCTestCase {
+    @MainActor
+    private func launchOnboarding() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-isOnboardingComplete", "NO"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    func testSkippingAppleHealthRequiresManualConfirmation() {
+        let app = launchOnboarding()
+        let healthImport = app.buttons["onboarding.healthImport"]
+        XCTAssertTrue(healthImport.waitForExistence(timeout: 5))
+        healthImport.tap()
+
+        let manual = app.buttons["onboarding.next"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        manual.tap()
+
+        XCTAssertTrue(app.staticTexts["Basic Information"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Weight"].exists)
+        XCTAssertTrue(["", "Weight"].contains(app.textFields["Weight"].value as? String ?? "unexpected"))
+        XCTAssertFalse(app.buttons["onboarding.next"].isEnabled)
+    }
+
+    @MainActor
+    func testOnboardingReviewUsesEnteredMeasurementUnits() {
+        // Use synthetic input and do not complete onboarding or save a real profile.
+        let app = XCUIApplication()
+        app.launchArguments = ["-isOnboardingComplete", "NO", "-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+        app.launch()
+        app.buttons["onboarding.manualEntry"].tap()
+        func enter(_ placeholder: String, _ value: String) {
+            let field = app.textFields[placeholder]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(value)
+        }
+        enter("Feet", "5")
+        enter("Inches", "6.25")
+        enter("Weight", "140.5")
+        enter("Age", "40")
+        app.buttons["Other"].tap()
+        app.buttons["Select activity level"].tap()
+        app.buttons["Moderate"].tap()
+        let next = app.buttons["onboarding.next"]
+        next.tap()
+        XCTAssertTrue(app.staticTexts["Your Goals"].waitForExistence(timeout: 5))
+        let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).firstMatch
+        gain.tap()
+        enter("Target weight", "145.75")
+        for step in ["Dietary Preferences", "Meal Timing", "Budget", "Summary"] {
+            next.tap()
+            XCTAssertTrue(app.staticTexts[step].firstMatch.waitForExistence(timeout: 5))
+        }
+        XCTAssertTrue(app.staticTexts["Review Your Profile"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["66.25 in"].exists)
+        XCTAssertTrue(app.staticTexts["140.5 lb"].exists)
+        XCTAssertTrue(app.staticTexts["145.75 lb"].exists)
+    }
+
+    @MainActor
+    func testLandscapeHeightFieldsRemainReachableWithKeyboardOpen() {
+        let device = XCUIDevice.shared
+        let original = device.orientation
+        device.orientation = .landscapeLeft
+        defer { device.orientation = original }
+        let app = launchOnboarding()
+        app.buttons["onboarding.manualEntry"].tap()
+        let feet = app.textFields["Feet"], inches = app.textFields["Inches"]
+        XCTAssertTrue(feet.waitForExistence(timeout: 5))
+        feet.tap()
+        feet.typeText("5")
+        inches.tap()
+        inches.typeText("6.25")
+        XCTAssertEqual(inches.value as? String, "6.25")
+    }
+
+    @MainActor
+    func testManualEntryDoesNotOfferConfirmedSampleDefaults() {
+        let app = launchOnboarding()
+        let manual = app.buttons["onboarding.manualEntry"]
+        XCTAssertTrue(manual.waitForExistence(timeout: 5))
+        manual.tap()
+
+        XCTAssertTrue(app.staticTexts["Basic Information"].waitForExistence(timeout: 5))
+        XCTAssertTrue(["", "Age"].contains(app.textFields["Age"].value as? String ?? "unexpected"))
+        XCTAssertFalse(app.buttons["onboarding.next"].isEnabled)
+    }
+}

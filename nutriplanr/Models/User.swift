@@ -1,5 +1,4 @@
 import Foundation
-import HealthKit
 
 struct User: Identifiable, Codable {
     var id: UUID

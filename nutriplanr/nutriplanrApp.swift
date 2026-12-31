@@ -17,6 +17,24 @@ struct nutriplanrApp: App {
     private static func makeAppStateManager() -> AppStateManager {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-profileRepairUITest"),
+           let testDefaults = UserDefaults(suiteName: "SyntheticProfileRepairUITest") {
+            if let marker = arguments.firstIndex(of: "-profileSeed"),
+               arguments.indices.contains(marker + 1) {
+                testDefaults.removePersistentDomain(forName: "SyntheticProfileRepairUITest")
+                testDefaults.set(true, forKey: "isOnboardingComplete")
+                switch arguments[marker + 1] {
+                case "missing": break
+                case "malformed": testDefaults.set(Data("invalid synthetic record".utf8), forKey: "userData")
+                case "invalid", "valid":
+                    let fixture = User(height: 68.125, weight: 141.75,
+                                       age: arguments[marker + 1] == "valid" ? 37 : 0)
+                    testDefaults.set(try? JSONEncoder().encode(fixture), forKey: "userData")
+                default: break
+                }
+            }
+            return AppStateManager(defaults: testDefaults)
+        }
         if arguments.contains("-weeklyPlanUITest"),
            let defaults = UserDefaults(suiteName: "WeeklyPlanUITest") {
             if arguments.contains("-weeklyPlanUITestReset") {

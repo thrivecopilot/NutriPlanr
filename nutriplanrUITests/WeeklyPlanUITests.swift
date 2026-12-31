@@ -96,7 +96,7 @@ final class WeeklyPlanUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Grocery list"].waitForExistence(timeout: 5))
         let preparationRow = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Recipe amount:", "Amount to buy: not verified")
-        ).first
+        ).firstMatch
         XCTAssertTrue(preparationRow.waitForExistence(timeout: 5))
     }
 }
