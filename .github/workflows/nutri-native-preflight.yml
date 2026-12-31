@@ -21,7 +21,7 @@ jobs:
           cd native-source
           stack=26ad2a95ac49b9aa43dde079634632215160e8a9
           main=5dc2bc70b76739216cf962e8eb2c2e2e4fe34cc7
-          health=9ec6e278ddeb95bcc5c2cd3b06723e799da5d844
+          health=8b4273120ebd66a0242454c89043d282a8995a34
           schedule=55f0acd1905bb7a03eb90788e63f35ab716982c5
           repair=4ed4207fb2ce8c7daaef5320914b77b32ce98b40
           prior_edit=a581f3bd991fa68a7eafca4f2e10e95115ddef69
@@ -59,6 +59,13 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Release orientation and form-navigation precheck
+        id: precheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NATIVE_SOURCE"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Release -derivedDataPath "$RUNNER_TEMP/release-build" -parallel-testing-enabled NO -only-testing:nutriplanrUITests/HealthImportUITests -resultBundlePath "$RUNNER_TEMP/release-precheck.xcresult" ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- test
       - name: Debug native unit and UI tests
         shell: bash
         run: |
@@ -66,7 +73,7 @@ jobs:
           cd "$NATIVE_SOURCE"
           xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Debug -derivedDataPath "$RUNNER_TEMP/debug-build" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/debug.xcresult" CODE_SIGN_IDENTITY=- test
       - name: Release native tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.precheck.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -100,6 +107,7 @@ jobs:
           debug, release = passed("debug"), passed("release")
           expected = [
               "testLandscapeHeightFieldsRemainReachableWithKeyboardOpen",
+              "testLandscapeOnboardingReviewUsesEnteredMeasurementUnits",
               "testSwapToAnotherEligibleRecipe",
               "testRestrictedMealEditCancelSaveAndRelaunch",
               "testBothEntryPointsAndRelaunchRestoreSavedWeek",
@@ -113,5 +121,7 @@ jobs:
           for name in expected:
               assert any(name in p for p in debug), "Debug expected passing test not found: " + name
           assert any("releaseNeverLoadsOrWritesDevelopmentRecord" in p for p in release), "Release isolation test not found or not passing"
-          print("Verified all ten named Debug UI tests and Release isolation test pass.")
+          for name in [n for n in expected if "Health" in n or "OnboardingReview" in n or "LandscapeHeight" in n or "ManualEntry" in n]:
+              assert any(name in p for p in release), "Release onboarding case not passing: " + name
+          print("Verified all eleven named Debug UI tests, Release onboarding tests and Release isolation test pass.")
           PY
