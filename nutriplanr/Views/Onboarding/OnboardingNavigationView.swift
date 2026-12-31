@@ -5,6 +5,7 @@ struct OnboardingNavigationView: View {
     let onNext: () -> Void
     let onPrevious: () -> Void
     let onComplete: () -> Void
+    var canProceed = true
     
     var body: some View {
         VStack(spacing: Spacing.lg) {
@@ -33,31 +34,34 @@ struct OnboardingNavigationView: View {
                 
                 Spacer()
                 
-                // Next/Complete button
-                Button(action: {
-                    if currentStep == .summary {
-                        onComplete()
-                    } else {
-                        onNext()
-                    }
-                }) {
-                    HStack(spacing: Spacing.sm) {
-                        Text(currentStep == .summary ? "Get Started" : "Next")
-                            .font(AppTypography.body(.semibold))
-                        
-                        if currentStep != .summary {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 16, weight: .medium))
+                // Welcome already has two explicit path-selection buttons.
+                if currentStep != .welcome {
+                    Button(action: {
+                        if currentStep == .summary {
+                            onComplete()
+                        } else {
+                            onNext()
                         }
+                    }) {
+                        HStack(spacing: Spacing.sm) {
+                            Text(currentStep == .summary ? "Get Started" : (currentStep == .healthKit ? "Enter manually" : "Next"))
+                                .font(AppTypography.body(.semibold))
+                        
+                            if currentStep != .summary {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 16, weight: .medium))
+                            }
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.vertical, Spacing.md)
+                            .background(AppColors.forestGreen)
+                        .cornerRadius(CornerRadius.medium)
                     }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.vertical, Spacing.md)
-                        .background(AppColors.forestGreen)
-                    .cornerRadius(CornerRadius.medium)
+                    .accessibilityIdentifier("onboarding.next")
+                    .disabled(!canProceed)
+                    .opacity(canProceed ? 1.0 : 0.6)
                 }
-                .disabled(!canProceed)
-                .opacity(canProceed ? 1.0 : 0.6)
             }
         }
         .padding(.horizontal, Spacing.lg)
@@ -66,28 +70,9 @@ struct OnboardingNavigationView: View {
     
     private var shouldShowPreviousButton: Bool {
         switch currentStep {
-        case .welcome, .healthKit:
+        case .welcome:
             return false
         default:
-            return true
-        }
-    }
-    
-    private var canProceed: Bool {
-        switch currentStep {
-        case .welcome, .healthKit:
-            return true
-        case .basicInfo:
-            return true // Will be validated in the step view
-        case .goals:
-            return true // Will be validated in the step view
-        case .dietaryPreferences:
-            return true
-        case .mealTiming:
-            return true
-        case .budget:
-            return true
-        case .summary:
             return true
         }
     }
