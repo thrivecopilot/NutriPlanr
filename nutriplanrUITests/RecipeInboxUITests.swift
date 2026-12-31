@@ -37,5 +37,39 @@ final class RecipeInboxUITests: XCTestCase {
         app.buttons["Remove draft"].tap(); app.sheets.buttons["Remove draft"].tap()
         XCTAssertTrue(app.staticTexts["No saved drafts yet."].waitForExistence(timeout: 5))
     }
+    @MainActor
+    func testOversizedRecipeNameReportsFieldAndLeavesOriginalSaved() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["-profileRepairUITest", "-profileSeed", "valid"]
+        app.launch()
+
+        let tab = app.tabBars.buttons["Recipes"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 8)); tab.tap()
+        let field = app.textFields["inboxURL"]
+        field.tap(); field.typeText("https://instagram.com/p/FixtureFieldLimit/")
+        app.buttons["Review link"].tap()
+        app.buttons["reviewPost-FixtureFieldLimit"].tap()
+        app.buttons["saveInboxSelection"].tap()
+        let saved = app.buttons["inboxDraft-FixtureFieldLimit"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5)); saved.tap()
+        let title = app.textFields["draftTitle"]
+        title.tap(); title.typeText("Original")
+        app.buttons["saveInboxDraft"].tap()
+
+        XCTAssertTrue(saved.waitForExistence(timeout: 5)); saved.tap()
+        title.tap(); title.typeText(String(repeating: "a", count: 301))
+        XCTAssertGreaterThan((title.value as? String ?? "").utf8.count, 300)
+        app.buttons["saveInboxDraft"].tap()
+        let alert = app.alerts["Recipe draft"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts["Recipe name is too long (limit 300 UTF-8 bytes). Shorten the name and try again."].exists)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan((title.value as? String ?? "").utf8.count, 300)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 5)); saved.tap()
+        XCTAssertEqual(title.value as? String, "Original")
+    }
     #endif
 }
