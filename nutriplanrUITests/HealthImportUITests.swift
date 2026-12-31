@@ -28,6 +28,19 @@ final class HealthImportUITests: XCTestCase {
 
     @MainActor
     func testOnboardingReviewUsesEnteredMeasurementUnits() {
+        verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: .portrait)
+    }
+
+    @MainActor
+    func testLandscapeOnboardingReviewUsesEnteredMeasurementUnits() {
+        verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: .landscapeRight)
+    }
+
+    @MainActor
+    private func verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: UIDeviceOrientation) {
+        // Each path sets its own initial state. The launch-performance suite rotates the simulator.
+        XCUIDevice.shared.orientation = orientation
+        defer { XCUIDevice.shared.orientation = .portrait }
         // Use synthetic input and do not complete onboarding or save a real profile.
         let app = XCUIApplication()
         app.launchArguments = ["-isOnboardingComplete", "NO", "-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
@@ -38,6 +51,7 @@ final class HealthImportUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText(value)
+            XCTAssertEqual(field.value as? String, value, "Unexpected value in \(placeholder)")
         }
         enter("Feet", "5")
         enter("Inches", "6.25")
@@ -47,8 +61,17 @@ final class HealthImportUITests: XCTestCase {
         app.buttons["Select activity level"].tap()
         app.buttons["Moderate"].tap()
         let next = app.buttons["onboarding.next"]
+        let ready = NSPredicate(format: "exists == true AND enabled == true")
+        let readyResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: next)], timeout: 5)
+        guard readyResult == .completed else { return XCTFail("Basic Info Next did not enable after valid entries. " + app.debugDescription) }
+        if !next.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        guard next.isHittable else { return XCTFail("Basic Info Next is offscreen or covered. " + app.debugDescription) }
         next.tap()
-        XCTAssertTrue(app.staticTexts["Your Goals"].waitForExistence(timeout: 5))
+        guard app.staticTexts["Your Goals"].waitForExistence(timeout: 5) else {
+            return XCTFail("Tapping enabled Basic Info Next did not show Goals. " + app.debugDescription)
+        }
         let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).firstMatch
         gain.tap()
         enter("Target weight", "145.75")
@@ -65,9 +88,8 @@ final class HealthImportUITests: XCTestCase {
     @MainActor
     func testLandscapeHeightFieldsRemainReachableWithKeyboardOpen() {
         let device = XCUIDevice.shared
-        let original = device.orientation
         device.orientation = .landscapeLeft
-        defer { device.orientation = original }
+        defer { device.orientation = .portrait }
         let app = launchOnboarding()
         app.buttons["onboarding.manualEntry"].tap()
         let feet = app.textFields["Feet"], inches = app.textFields["Inches"]
