@@ -1,0 +1,183 @@
+name: NutriPlanr full integrated native gate
+on:
+  push:
+    branches: [codex/nutri-ui-preflight]
+permissions: {}
+jobs:
+  simulator:
+    if: github.repository == 'thrivecopilot/NutriPlanr' && github.event.repository.private == false
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Verify exact UI plus latest independent onboarding integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-checkout https://github.com/thrivecopilot/NutriPlanr.git ui-source
+          cd ui-source
+          ui=de27a3788c56a27351a24ff4a508af4fdaf8d35e
+          old=9ec6e278ddeb95bcc5c2cd3b06723e799da5d844
+          new=f8fbc8e73613bfcb32c6d40cda2a7efc19fba248
+          git checkout --detach "$ui"
+          test "$(git rev-parse 'HEAD^{tree}')" = 15ed2e80bf976fbe725038f109ee7d066dea0776
+          git diff --name-only "$old" "$new"
+          git diff --binary "$old" "$new" | git apply --index
+          tree=$(git write-tree)
+          test "$tree" = b1226011a4ed5062f36704a2c18fa5ab2ba7d732
+          echo "Verified integrated tree: $tree"
+          echo "SRC=$PWD" >> "$GITHUB_ENV"
+      - name: Boot an isolated iPhone 16 with iOS 18.5
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          id=$(python3 -c 'import json,sys; print(next(x["udid"] for x in json.load(open(sys.argv[1]))["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-18-5"] if x["isAvailable"] and x["name"]=="iPhone 16"))' "$RUNNER_TEMP/simulators.json")
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl ui "$id" appearance light
+          echo "SIM=$id" >> "$GITHUB_ENV"
+      - name: Full Debug model and UI suite
+        id: debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Debug" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/debug.xcresult" CODE_SIGN_IDENTITY=- test
+      - name: Full Release model and UI suite
+        id: release
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcrun simctl ui "$SIM" appearance light
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Release -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Release" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/release.xcresult" ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- test
+      - name: Require applicable tests in both exact-tree results
+        id: integrated_gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for cfg in debug release; do
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/$cfg.xcresult"
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/$cfg.xcresult" > "$RUNNER_TEMP/$cfg.json"
+          done
+          python3 - <<'PY'
+          import json,os,pathlib
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          def passes(x):
+              if isinstance(x,dict):
+                  if str(x.get("result","")).lower()=="passed":
+                      yield x.get("name","")+" "+x.get("nodeIdentifier","")
+                  for v in x.values(): yield from passes(v)
+              if isinstance(x,list):
+                  for v in x: yield from passes(v)
+          onboarding=["testLandscapeHeightFieldsRemainReachableWithKeyboardOpen",
+                      "testOnboardingReviewUsesEnteredMeasurementUnits","testLandscapeOnboardingReviewUsesEnteredMeasurementUnits",
+                      "testSkippingAppleHealthRequiresManualConfirmation","testManualEntryDoesNotOfferConfirmedSampleDefaults"]
+          checks={"debug":onboarding+["testSelectAllSevenDaysAndEditOnlyTheSelectedDay",
+                         "testLargeTextKeepsHomeAndDayActionsReachable","testCaptureSyntheticSavedHomeAndPlan()",
+                         "testCaptureSyntheticSavedHomeAndPlanDark","testSwapToAnotherEligibleRecipe",
+                         "testRestrictedMealEditCancelSaveAndRelaunch","testBothEntryPointsAndRelaunchRestoreSavedWeek",
+                         "testMissingAndMalformedDoNotRouteToHomeOrSilentlyFillRepair",
+                         "testRepairAndRelaunchUseCorrectedDetails","testCancellingAndSavingRestrictionHaveDifferentEffectsOnWeek"],
+                        "release":onboarding+["testReleaseNeverOffersSamplePlanningActions","releaseNeverLoadsOrWritesDevelopmentRecord"]}
+          for cfg,names in checks.items():
+              data=list(passes(json.loads((root/(cfg+".json")).read_text())))
+              for name in names: assert any(name in item for item in data), (cfg,name,"not passed")
+              print(cfg,"required checks passed",len(names))
+          PY
+          test "${{ steps.debug.outcome }}" = success
+          test "${{ steps.release.outcome }}" = success
+      - name: Supplemental unforced operating-system appearance smoke
+        id: system_smoke
+        if: ${{ !cancelled() && steps.integrated_gate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          test "$(git write-tree)" = b1226011a4ed5062f36704a2c18fa5ab2ba7d732
+          # This extra test is not part of the exact integrated source gate.
+          # The app code is unchanged. Do not commit the temporary test.
+          cat >> nutriplanrUITests/PlannerPresentationUITests.swift <<'SWIFT'
+
+          #if DEBUG
+          extension PlannerPresentationUITests {
+              @MainActor @objc
+              func testUnforcedSystemAppearanceSmoke() {
+                  let app = readyWeek(extra: ["-verifyPlannerTraits"])
+                  let title = app.staticTexts["plannerTitle"].firstMatch
+                  let effective = NSPredicate(format: "exists == true AND value == %@", "dark,standard")
+                  let wait = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: effective, object: title)], timeout: 15)
+                  XCTAssertEqual(wait, .completed, "Normal launch did not observe dark system appearance: \(String(describing: title.value))")
+                  guard wait == .completed else { return }
+                  let plan = XCTAttachment(screenshot: app.screenshot())
+                  plan.name = "NutriPlanr-Plan-system"
+                  plan.lifetime = .keepAlways
+                  add(plan)
+                  app.tabBars.buttons["Home"].tap()
+                  let homeTitle = app.staticTexts["homeTitle"]
+                  XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: effective, object: homeTitle)], timeout: 10), .completed)
+                  let home = XCTAttachment(screenshot: app.screenshot())
+                  home.name = "NutriPlanr-Home-system"
+                  home.lifetime = .keepAlways
+                  add(home)
+              }
+          }
+          #endif
+          SWIFT
+          test "$(git diff --name-only)" = nutriplanrUITests/PlannerPresentationUITests.swift
+          echo "Supplemental test-only file blob: $(git hash-object nutriplanrUITests/PlannerPresentationUITests.swift)"
+          xcrun simctl ui "$SIM" appearance dark
+          # XCUITest's launch automation can reset simulator appearance. While
+          # this dedicated simulator runs the normal app, keep its system dark.
+          (
+            for i in $(seq 1 300); do
+              xcrun simctl ui "$SIM" appearance dark >/dev/null 2>&1 || true
+              sleep 2
+            done
+          ) &
+          keeper=$!
+          trap 'kill "$keeper" 2>/dev/null || true; wait "$keeper" 2>/dev/null || true; xcrun simctl ui "$SIM" appearance light || true' EXIT
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Debug" -parallel-testing-enabled NO -only-testing:nutriplanrUITests/PlannerPresentationUITests/testUnforcedSystemAppearanceSmoke -resultBundlePath "$RUNNER_TEMP/system.xcresult" CODE_SIGN_IDENTITY=- test
+          xcrun simctl ui "$SIM" appearance
+          mkdir -p "$RUNNER_TEMP/export-system"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/system.xcresult" --output-path "$RUNNER_TEMP/export-system" --test-id 'PlannerPresentationUITests/testUnforcedSystemAppearanceSmoke()'
+          python3 - <<'PY'
+          import json,os,pathlib,subprocess
+          path=pathlib.Path(os.environ["RUNNER_TEMP"])/"export-system"
+          def objects(x):
+              if isinstance(x,dict):
+                  yield x
+                  for v in x.values(): yield from objects(v)
+              if isinstance(x,list):
+                  for v in x: yield from objects(v)
+          files=list(objects(json.loads((path/"manifest.json").read_text())))
+          for screen in ("Home","Plan"):
+              name="NutriPlanr-"+screen+"-system"
+              matches=[e["exportedFileName"] for e in files if str(e.get("suggestedHumanReadableName","")).startswith(name) and e.get("exportedFileName")]
+              assert len(matches)==1 and pathlib.Path(matches[0]).name==matches[0]
+              subprocess.run(["sips","-s","format","jpeg","--resampleWidth","480",str(path/matches[0]),"--out",str(path/(screen+".jpg"))],check=True,stdout=subprocess.DEVNULL)
+          PY
+          cat > "$RUNNER_TEMP/verify-unforced.swift" <<'SWIFT'
+          import AppKit
+          for screen in ["Home","Plan"] {
+              let url=URL(fileURLWithPath: ProcessInfo.processInfo.environment["RUNNER_TEMP"]!+"/export-system/"+screen+".jpg")
+              guard let bitmap=NSBitmapImageRep(data:try Data(contentsOf:url)) else { fatalError("Missing synthetic image") }
+              let x=Int(Double(bitmap.pixelsWide)*0.02)
+              let values=(2...7).compactMap { tenth -> CGFloat? in
+                  guard let pixel=bitmap.colorAt(x:x,y:bitmap.pixelsHigh*tenth/10)?.usingColorSpace(.sRGB) else { return nil }
+                  return (pixel.redComponent+pixel.greenComponent+pixel.blueComponent)/3
+              }.sorted()
+              precondition(values.count==6)
+              let median=values[values.count/2]
+              print("Unforced system dark, \(screen): page intensity \(median)")
+              precondition(median<0.25)
+          }
+          SWIFT
+          swift "$RUNNER_TEMP/verify-unforced.swift"
