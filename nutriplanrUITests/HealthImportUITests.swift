@@ -51,7 +51,10 @@ final class HealthImportUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText(value)
-            XCTAssertEqual(field.value as? String, value, "Unexpected value in \(placeholder)")
+            // XCTest can return from typeText while the accessibility value still reflects a prefix.
+            let valueMatches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [valueMatches], timeout: 5), .completed,
+                           "Expected \(placeholder) to finish with \(value); saw \(String(describing: field.value))")
         }
         func finishNumberEntry() {
             let keyboard = app.keyboards.firstMatch
