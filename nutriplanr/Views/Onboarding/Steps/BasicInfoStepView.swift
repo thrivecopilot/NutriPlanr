@@ -3,6 +3,7 @@ import SwiftUI
 struct BasicInfoStepView: View {
     @Binding var userProfile: UserProfile
     var reviewingHealthImport = false
+    var scrollingNavigation: OnboardingNavigationView? = nil
     @State private var feetString = ""
     @State private var inchesString = ""
     @State private var weightString = ""
@@ -25,6 +26,9 @@ struct BasicInfoStepView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Spacing.xl) {
+                if scrollingNavigation != nil {
+                    OnboardingProgressView(currentStep: .basicInfo)
+                }
                 // Header
                 VStack(spacing: Spacing.md) {
                     Text("Basic Information")
@@ -160,6 +164,7 @@ struct BasicInfoStepView: View {
                 if userProfile.hasBasicInfo {
                     BMIPreviewView(userProfile: userProfile)
                 }
+                if let scrollingNavigation { scrollingNavigation }
             }
         }
         .onAppear {
