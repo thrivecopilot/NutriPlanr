@@ -25,12 +25,17 @@ final class ShoppingReviewUITests: XCTestCase {
         app.buttons["reviewShoppingList"].tap()
         let preview = app.buttons["previewShoppingDraft"]
         XCTAssertFalse(preview.isEnabled)
-        let include = app.switches["Include Cooked beans (fixture)"]
+        let include = app.buttons["Include Cooked beans (fixture)"]
         XCTAssertTrue(include.waitForExistence(timeout: 5))
         include.tap()
-        reveal(preview); preview.tap()
+        XCTAssertTrue(include.isSelected, app.debugDescription)
+        reveal(preview)
+        XCTAssertTrue(preview.isEnabled, app.debugDescription)
+        preview.tap()
         let exported = app.staticTexts["shoppingShareContents"]
-        XCTAssertTrue(exported.waitForExistence(timeout: 5))
+        guard exported.waitForExistence(timeout: 5) else {
+            XCTFail("The reviewed list was not shown: " + app.debugDescription); return
+        }
         XCTAssertTrue(exported.label.contains("sample shopping list"))
         XCTAssertTrue(exported.label.contains("Cooked beans (fixture) — amount not set"))
         XCTAssertFalse(exported.label.contains("Cooked grain"))

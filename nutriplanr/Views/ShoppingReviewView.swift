@@ -4,7 +4,11 @@ import SwiftUI
 /// Local only. The system share sheet is reachable only after showing the exact text.
 struct ShoppingReviewView: View {
     @State private var draft: ShoppingDraft
-    @State private var snapshot: ShoppingDraft.Reviewed?
+    private struct Preview: Identifiable {
+        let id = UUID()
+        let list: ShoppingDraft.Reviewed
+    }
+    @State private var snapshot: Preview?
     @State private var failure: String?
     @FocusState private var editing: Bool
 
@@ -19,7 +23,20 @@ struct ShoppingReviewView: View {
             }
             ForEach($draft.candidates) { $row in
                 Section {
-                    Toggle("Include \(row.source.name)", isOn: $row.selected)
+                    Button {
+                        row.selected.toggle()
+                    } label: {
+                        HStack {
+                            Image(systemName: row.selected ? "checkmark.circle.fill" : "circle")
+                            Text(row.source.name)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Include \(row.source.name)")
+                    .accessibilityAddTraits(row.selected ? .isSelected : [])
                     Text("Recipe uses \(row.source.recipeGrams.formatted()) g · \(row.source.preparationState ?? "Preparation not specified")")
                         .font(.subheadline).foregroundStyle(.secondary)
                     if let note = row.source.note { Text(note).font(.subheadline) }
@@ -37,7 +54,7 @@ struct ShoppingReviewView: View {
             Section {
                 Button("Preview shopping list") {
                     editing = false
-                    do { snapshot = try draft.reviewed() }
+                    do { snapshot = Preview(list: try draft.reviewed()) }
                     catch { failure = error.localizedDescription }
                 }
                 .disabled(!draft.candidates.contains(where: { $0.selected }))
@@ -54,13 +71,12 @@ struct ShoppingReviewView: View {
         .alert("Check shopping items", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") { failure = nil }
         } message: { Text(failure ?? "") }
-        .sheet(isPresented: Binding(get: { snapshot != nil }, set: { if !$0 { snapshot = nil } })) {
-            if let list = snapshot {
-                NavigationStack {
+        .sheet(item: $snapshot) { preview in
+            NavigationStack {
                     List {
-                        Section("What you will share") { Text(list.text).accessibilityIdentifier("shoppingShareContents") }
+                        Section("What you will share") { Text(preview.list.text).accessibilityIdentifier("shoppingShareContents") }
                         Section {
-                            ShareLink(item: list.text) { Label("Share selected list", systemImage: "square.and.arrow.up") }
+                            ShareLink(item: preview.list.text) { Label("Share selected list", systemImage: "square.and.arrow.up") }
                                 .accessibilityIdentifier("shareReviewedShoppingList")
                         } footer: {
                             Text("Choose a destination in the next step. No retailer cart is created and no order is placed.")
@@ -69,7 +85,6 @@ struct ShoppingReviewView: View {
                     .navigationTitle("Shopping preview")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Edit") { snapshot = nil } } }
-                }
             }
         }
     }
