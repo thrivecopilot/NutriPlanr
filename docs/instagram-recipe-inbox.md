@@ -4,6 +4,8 @@
 
 In Instagram's Accounts Center / Meta Account, choose Export your information → Export to device → your Instagram profile → **Saved only**, JSON. Unzip on your own device. Pick **only** `saved_collections.json` or `saved_posts.json`, not the ZIP, messages or full account archive. No data leaves NutriPlanr in the import path. Opening the original source is a separate user action, subject to Instagram's normal access rules. Draft files are per profile in Application Support, protected at rest by iOS and marked excluded from backups.
 
+On reimport, the review shows the saved name and ingredients for an existing post, not new caption suggestions. Existing drafts keep all edits and deliberate blanks. Only new folder memberships can be added. A selection of unchanged posts offers Done; a mixed batch counts only posts that will change. If a selected post changed elsewhere, close and reopen the import review before trying again.
+
 ### Verified interface and limits
 
 - Meta [documents](https://developers.facebook.com/documentation/data-portability/deep-link-params) the `IG_SAVED` data type and [selective export to device](https://srt.facebook.com/help/instagram/181231772500920/). A normal [Instagram Login API](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login) is for professionals managing their own presence; no supported permission for arbitrary personal saved-folder enumeration was found. A [registered transfer destination](https://developers.facebook.com/documentation/data-portability/overview) is a different product requiring vetting, OAuth, business verification and Meta approval. No destination application was submitted.

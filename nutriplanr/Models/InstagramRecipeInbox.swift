@@ -30,6 +30,27 @@ struct InstagramDraft: Codable, Identifiable, Equatable {
     }
 }
 
+/// Predict exactly what a selected post can change; the import sheet and store use
+/// the same merge rule. An empty field in an existing draft may be intentional.
+struct InstagramDraftImportPreview {
+    let result: InstagramDraft
+    let alreadySaved: Bool
+    let addedFolders: [String]
+    var changesInbox: Bool { !alreadySaved || !addedFolders.isEmpty }
+
+    init(_ incoming: InstagramDraft, existing: InstagramDraft?) {
+        alreadySaved = existing != nil
+        guard var kept = existing else {
+            result = incoming
+            addedFolders = incoming.folders
+            return
+        }
+        addedFolders = Set(incoming.folders).subtracting(kept.folders).sorted()
+        if !addedFolders.isEmpty { kept.folders = Array(Set(kept.folders + addedFolders)).sorted() }
+        result = kept
+    }
+}
+
 struct InstagramReviewGroup: Identifiable {
     // Index, not the displayed folder name, distinguishes same-named collections.
     let id: Int
@@ -193,19 +214,28 @@ struct InstagramDraftStore {
         try dir.setResourceValues(values)
         try raw.write(to: file, options: [.atomic, .completeFileProtection])
     }
-    func add(_ selected: [InstagramDraft]) throws {
+    func add(_ selected: [InstagramDraft], expecting savedAtReview: [String: InstagramDraft]? = nil) throws {
         var drafts = try load()
+        if let savedAtReview {
+            let current = Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0) })
+            // If another window changed a selected post, never apply a different
+            // result than the one reviewed. Unrelated posts do not block this import.
+            guard selected.allSatisfy({ current[$0.id] == savedAtReview[$0.id] }) else {
+                throw InstagramInboxError.stale
+            }
+        }
+        var changed = false
         var indices = Dictionary(uniqueKeysWithValues: drafts.enumerated().map { ($1.id, $0) })
         for draft in selected {
             guard draft.valid else { throw InstagramInboxError.unreadable }
             if let i = indices[draft.id] {
-                // Never replace the user's edited text on reimport.
-                drafts[i].folders = Array(Set(drafts[i].folders + draft.folders)).sorted()
+                let preview = InstagramDraftImportPreview(draft, existing: drafts[i])
+                if preview.changesInbox { drafts[i] = preview.result; changed = true }
             } else {
-                indices[draft.id] = drafts.count; drafts.append(draft)
+                indices[draft.id] = drafts.count; drafts.append(draft); changed = true
             }
         }
-        try write(drafts)
+        if changed { try write(drafts) }
     }
     func edit(_ original: InstagramDraft, to value: InstagramDraft?) throws {
         var drafts = try load()
