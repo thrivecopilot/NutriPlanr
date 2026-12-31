@@ -2,30 +2,36 @@ import SwiftUI
 
 struct NutritionView: View {
     @EnvironmentObject private var appStateManager: AppStateManager
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
-    @State private var revision = 0
+    @Binding var path: [PlannerRoute]
+    @Binding var revision: Int
+    let state: WeeklyPlanStore.State
+    let catalog: RecipeCatalog?
+    @State private var dayNumber = 1
     #if DEBUG
     @State private var editing: MealEditContext?
     #endif
 
+    init(path: Binding<[PlannerRoute]>, revision: Binding<Int>, state: WeeklyPlanStore.State, catalog: RecipeCatalog?) {
+        self._path = path
+        self._revision = revision
+        self.state = state
+        self.catalog = catalog
+    }
+
     var body: some View {
         let store = appStateManager.weeklyPlanStore
-        let catalog = try? WeeklyPlanStore.developmentCatalog()
         let current = appStateManager.user
         let completed = appStateManager.isOnboardingComplete
-        let state = store.load(current: current, completed: completed, catalog: catalog)
-        NavigationView {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
-                    Text("Weekly Meal Plan")
-                        .font(AppTypography.headline())
-                        .accessibilityAddTraits(.isHeader)
-                    #if DEBUG
-                    Text("Development preview: sample recipes and nutrition values are synthetic, not nutrition advice.")
-                        .font(AppTypography.body())
-                        .foregroundColor(AppColors.textSecondary)
-                    #endif
+                    ViewThatFits(in: .horizontal) {
+                        HStack { planTitle; Spacer(minLength: 12); groceryLink }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 4) { planTitle; groceryLink }
+                    }
                     switch state {
                     case .catalogUnavailable:
                         message("Recipe catalog unavailable", "A reviewed recipe catalog is not available yet.")
@@ -53,11 +59,21 @@ struct NutritionView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Spacing.lg)
-                .id(revision)
+                .padding(20).frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AppColors.lightGreenTint)
-            .navigationBarHidden(true)
+            .foregroundStyle(PlannerStyle.ink).background(PlannerStyle.page)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PlannerRoute.self) { _ in
+                #if DEBUG
+                if case .ready(let week) = state, let catalog {
+                    GroceryListView(week: week, catalog: catalog)
+                } else {
+                    Text("The grocery list requires a current saved week.").padding()
+                }
+                #else
+                Text("A reviewed recipe catalog is not available yet.").padding()
+                #endif
+            }
             #if DEBUG
             .sheet(item: $editing, onDismiss: { revision += 1 }) { draft in
                 if let catalog, let profile = appStateManager.user, profile.id == draft.snapshot.owner,
@@ -91,7 +107,22 @@ struct NutritionView: View {
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private var planTitle: some View {
+        Text("Weekly plan").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            .modifier(PlannerPreviewTraitProbe(identifier: "plannerTitle"))
+    }
+
+    @ViewBuilder private var groceryLink: some View {
+        #if DEBUG
+        if case .ready = state {
+            NavigationLink(value: PlannerRoute.groceries) {
+                Label("Groceries", systemImage: "cart").font(.subheadline.bold())
+                    .padding(.horizontal, 12).frame(minHeight: 44).plannerCard()
+            }.accessibilityLabel("Weekly grocery list").accessibilityIdentifier("weeklyGroceryList")
+        }
+        #endif
     }
 
     private var generateButton: some View {
@@ -99,13 +130,8 @@ struct NutritionView: View {
             showingConfirmation = true
         } label: {
             Label("Generate sample week", systemImage: "fork.knife")
-                .font(AppTypography.body(.semibold))
-                .padding(Spacing.md)
-                .frame(maxWidth: .infinity)
-                .foregroundColor(.white)
-                .background(AppColors.forestGreen)
-                .cornerRadius(CornerRadius.medium)
         }
+        .buttonStyle(PlannerActionStyle())
         .accessibilityIdentifier("weeklyPlanGenerate")
     }
 
@@ -122,67 +148,133 @@ struct NutritionView: View {
     }
 
     private func message(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text(title).font(AppTypography.body(.semibold))
-            Text(detail).font(AppTypography.body()).foregroundColor(AppColors.textSecondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            Text(detail).foregroundStyle(PlannerStyle.muted)
         }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).plannerCard()
     }
 
     private func weekContent(_ week: WeeklyPlanner.Week, catalog: RecipeCatalog) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            Text("Saved seven-day sample")
-                .font(AppTypography.body(.semibold))
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Your saved seven-day sample").font(.subheadline).foregroundStyle(PlannerStyle.muted)
                 .accessibilityIdentifier("weeklyPlanSaved")
-            Text("Daily calorie target: \(week.targets.calories.formatted(.number.precision(.fractionLength(0)))) kcal")
-                .font(AppTypography.body())
-            Text("Macro totals are shown, but macro targets, grocery budget, cuisine preferences and fasting schedule are not evaluated in this preview.")
-                .font(AppTypography.caption())
-                .foregroundColor(AppColors.textSecondary)
-            #if DEBUG
-            NavigationLink(destination: GroceryListView(week: week, catalog: catalog)) {
-                Label("View grocery list", systemImage: "cart")
-            }
-            .accessibilityIdentifier("weeklyGroceryList")
-            #endif
-            ForEach(week.days, id: \.number) { day in
-                VStack(alignment: .leading, spacing: Spacing.sm) {
-                    Text("Day \(day.number)")
-                        .font(AppTypography.body(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("weeklyPlanDay\(day.number)")
-                    ForEach(day.meals, id: \.slot) { meal in
-                        if let recipe = catalog.recipes.first(where: { $0.id == meal.recipeID }) {
-                            VStack(alignment: .leading, spacing: Spacing.xs) {
-                                Text(meal.slot.rawValue.capitalized).font(AppTypography.caption(.semibold))
-                                Text(recipe.name).font(AppTypography.body())
-                                Text("\(meal.portions.formatted()) serving(s)")
-                                    .font(AppTypography.caption())
-                                    .foregroundColor(AppColors.textSecondary)
+            daySelector(week.days)
+            if let day = week.days.first(where: { $0.number == dayNumber }) {
+                dayTotals(day)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Meals").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    VStack(spacing: 0) {
+                        ForEach(day.meals, id: \.slot) { meal in
+                            if let recipe = catalog.recipes.first(where: { $0.id == meal.recipeID }) {
+                                if meal.slot != day.meals.first?.slot { Divider() }
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(meal.slot.rawValue.capitalized).font(.caption.bold())
+                                            .foregroundStyle(PlannerStyle.muted)
+                                        Text(recipe.name).font(.headline)
+                                        Text("\(meal.portions.formatted()) \(meal.portions == 1 ? "serving" : "servings") · \((meal.portions * recipe.calories).formatted(.number.precision(.fractionLength(0...1)))) kcal")
+                                            .font(.subheadline).foregroundStyle(PlannerStyle.muted)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("meal-\(day.number)-\(meal.slot.rawValue)")
+                                    #if DEBUG
+                                    if let profile = appStateManager.user {
+                                        Button {
+                                            editing = MealEditContext(snapshot: .init(profile: profile, week: week),
+                                                                       day: day.number, meal: meal)
+                                        } label: {
+                                            Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(PlannerStyle.accent)
+                                                .frame(minWidth: 44, minHeight: 44)
+                                        }
+                                        .accessibilityLabel("Edit day \(day.number) \(meal.slot.rawValue), \(recipe.name)")
+                                        .accessibilityIdentifier("editMeal-\(day.number)-\(meal.slot.rawValue)")
+                                    }
+                                    #endif
+                                }.padding(.horizontal, 14).padding(.vertical, 8)
                             }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("meal-\(day.number)-\(meal.slot.rawValue)")
-                            #if DEBUG
-                            if let profile = appStateManager.user {
-                                Button("Edit meal") {
-                                    editing = MealEditContext(snapshot: .init(profile: profile, week: week), day: day.number, meal: meal)
-                                }
-                                .accessibilityLabel("Edit day \(day.number) \(meal.slot.rawValue), \(recipe.name)")
-                                .accessibilityIdentifier("editMeal-\(day.number)-\(meal.slot.rawValue)")
-                            }
-                            #endif
                         }
-                    }
-                    Text("Total: \(day.totals.calories.formatted(.number.precision(.fractionLength(0...1)))) kcal")
-                        .font(AppTypography.body(.semibold))
-                    Text("Protein \(day.totals.protein.formatted(.number.precision(.fractionLength(0...1)))) g · Carbs \(day.totals.carbohydrates.formatted(.number.precision(.fractionLength(0...1)))) g · Fat \(day.totals.fat.formatted(.number.precision(.fractionLength(0...1)))) g")
-                        .font(AppTypography.caption())
+                    }.plannerCard()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Spacing.md)
-                .background(AppColors.cardBackground)
-                .cornerRadius(CornerRadius.medium)
+            }
+            Text("Sample recipes and nutrition values are synthetic, not nutrition advice. Macro targets, budget, cuisines and fasting times are not evaluated.")
+                .font(.footnote).foregroundStyle(PlannerStyle.muted)
+        }
+    }
+
+    // Keep the same single-row appearance when it fits. At narrow widths or
+    // accessibility text sizes, wrap into the existing vertical scroll instead
+    // of requiring an off-screen horizontal target.
+    private func daySelector(_ days: [WeeklyPlanner.Day]) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                dayGrid(days)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(days, id: \.number) { day in dayButton(day.number) }
+                    }.fixedSize(horizontal: true, vertical: false)
+                    dayGrid(days)
+                }
             }
         }
+    }
+
+    private func dayGrid(_ days: [WeeklyPlanner.Day]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 110 : 60),
+                                    spacing: 6)], spacing: 6) {
+            ForEach(days, id: \.number) { day in dayButton(day.number).frame(maxWidth: .infinity) }
+        }
+    }
+
+    private func dayButton(_ number: Int) -> some View {
+        let selected = number == dayNumber
+        return Button {
+            dayNumber = number
+        } label: {
+            VStack(spacing: 2) {
+                Text("Day").font(.caption2)
+                Text(number.formatted()).font(.headline)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(selected ? PlannerStyle.onAccent : PlannerStyle.ink)
+            .background(selected ? PlannerStyle.accent : PlannerStyle.panel,
+                        in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Day \(number)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("chooseDay\(number)")
+    }
+
+    private func dayTotals(_ day: WeeklyPlanner.Day) -> some View {
+        let amount: (Double) -> String = { $0.formatted(.number.precision(.fractionLength(0...1))) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Day \(day.number) · Planned total").font(.headline)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("weeklyPlanDay\(day.number)")
+            Text("\(amount(day.totals.calories)) kcal").font(.largeTitle.bold())
+                .accessibilityIdentifier("plannedEnergy")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { macros(day.totals) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 6) { macros(day.totals) }
+            }
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).plannerCard(PlannerStyle.hero)
+    }
+
+    @ViewBuilder private func macros(_ totals: WeeklyPlanner.Nutrition) -> some View {
+        macro("Protein", totals.protein)
+        macro("Carbs", totals.carbohydrates)
+        macro("Fat", totals.fat)
+    }
+
+    private func macro(_ title: String, _ grams: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(PlannerStyle.muted)
+            Text("\(grams.formatted(.number.precision(.fractionLength(0...1)))) g").font(.subheadline.bold())
+        }.accessibilityElement(children: .combine)
     }
 }
 
