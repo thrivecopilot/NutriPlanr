@@ -1,8 +1,9 @@
 import Foundation
 
 // A personal research inbox, not RecipeCatalog input. No network calls or media.
-enum InstagramInboxError: LocalizedError {
+enum InstagramInboxError: LocalizedError, Equatable {
     case badLink, unsupportedFile, unsupportedLayout, tooLarge, unreadable, stale
+    case nameTooLong, ingredientsTooLong, notesTooLong
     var errorDescription: String? {
         switch self {
         case .badLink: return "Use a full https Instagram post or reel link, not a profile, collection or shortened share link."
@@ -11,6 +12,9 @@ enum InstagramInboxError: LocalizedError {
         case .tooLarge: return "This file or inbox exceeds its limit. Choose a smaller export date range or remove drafts."
         case .unreadable: return "The inbox could not be read or saved. Your existing drafts were not replaced."
         case .stale: return "This draft changed. Close it and reopen the current copy."
+        case .nameTooLong: return "Recipe name is too long (limit \(InstagramDraft.maxTitleBytes) UTF-8 bytes). Shorten the name and try again."
+        case .ingredientsTooLong: return "Ingredients and amounts are too long (limit \(InstagramDraft.maxRecipeTextBytes) UTF-8 bytes). Shorten that field and try again."
+        case .notesTooLong: return "Preparation notes are too long (limit \(InstagramDraft.maxRecipeTextBytes) UTF-8 bytes). Shorten the notes and try again."
         }
     }
 }
@@ -23,10 +27,18 @@ struct InstagramDraft: Codable, Identifiable, Equatable {
     var ingredients: String
     var method = ""
     var displayName: String { title.isEmpty ? "Instagram post · \(id)" : title }
+    static let maxTitleBytes = 300
+    static let maxRecipeTextBytes = 6000
+    var editableTextError: InstagramInboxError? {
+        if title.utf8.count > Self.maxTitleBytes { return .nameTooLong }
+        if ingredients.utf8.count > Self.maxRecipeTextBytes { return .ingredientsTooLong }
+        if method.utf8.count > Self.maxRecipeTextBytes { return .notesTooLong }
+        return nil
+    }
     var valid: Bool {
         InstagramRecipeImport.permalink(source.absoluteString) == source &&
         folders.count <= 100 && folders.allSatisfy { !$0.isEmpty && $0.utf8.count <= 256 } &&
-        title.utf8.count <= 300 && ingredients.utf8.count <= 6000 && method.utf8.count <= 6000
+        editableTextError == nil
     }
 }
 
@@ -212,6 +224,7 @@ struct InstagramDraftStore {
         guard let i = drafts.firstIndex(of: original) else { throw InstagramInboxError.stale }
         if let value {
             guard value.source == original.source, value.folders == original.folders else { throw InstagramInboxError.stale }
+            if let error = value.editableTextError { throw error }
             drafts[i] = value
         } else { drafts.remove(at: i) }
         try write(drafts)
