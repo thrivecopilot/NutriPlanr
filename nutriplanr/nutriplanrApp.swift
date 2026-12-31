@@ -23,7 +23,7 @@ struct nutriplanrApp: App {
                 defaults.removePersistentDomain(forName: "WeeklyPlanUITest")
                 var fixture = User(height: 66, weight: 140, age: 40, primaryGoal: .maintain)
                 fixture.id = UUID(uuid: (0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 4))
-                fixture.dietaryRestrictions = [.vegan]
+                fixture.dietaryRestrictions = arguments.contains("-weeklyPlanUITestUnrestricted") ? [] : [.vegan]
                 if let data = try? JSONEncoder().encode(fixture) {
                     defaults.set(data, forKey: "userData")
                     defaults.set(true, forKey: "isOnboardingComplete")

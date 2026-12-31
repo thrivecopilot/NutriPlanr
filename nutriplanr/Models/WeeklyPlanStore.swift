@@ -9,12 +9,14 @@ struct WeeklyPlanStore {
     }
 
     enum SaveError: LocalizedError, Equatable {
-        case profileRequired, catalogUnavailable, storageUnavailable
+        case profileRequired, catalogUnavailable, storageUnavailable, staleEdit, invalidMeal
 
         var errorDescription: String? {
             switch self {
             case .profileRequired: return "Review and save your profile before generating a plan."
             case .catalogUnavailable: return "A reviewed recipe catalog is not available yet."
+            case .staleEdit: return "The saved week or profile changed. Reopen the meal to edit it."
+            case .invalidMeal: return "Choose an eligible recipe and a listed serving count."
             case .storageUnavailable: return "The week could not be saved. Try again."
             }
         }
@@ -72,11 +74,7 @@ struct WeeklyPlanStore {
         let request = WeeklyPlanner.Request(confirmedProfile: profile)
         guard record.restrictions == request.restrictions, record.slots == request.slots,
               record.week.targets == request.targets else { return .changedPreferences }
-        // The preview is deterministic and read-only. A changed or corrupt catalog/week must
-        // not surface a stale recipe, portion or misleading nutrient total. Do not replace it
-        // here; the user decides whether to generate again.
-        guard let expected = try? WeeklyPlanner.generate(request, catalog: catalog),
-              expected == record.week else { return .changedPreferences }
+        guard WeeklyPlanner.isValid(record.week, for: request, catalog: catalog) else { return .changedPreferences }
         return .ready(record.week)
         #else
         // Even if a Debug build's defaults survived installation, Release cannot load them.
@@ -91,15 +89,63 @@ struct WeeklyPlanStore {
         guard let catalog, !catalog.recipes.isEmpty else { throw SaveError.catalogUnavailable }
         let request = WeeklyPlanner.Request(confirmedProfile: profile)
         let week = try WeeklyPlanner.generate(request, catalog: catalog)
-        let record = Record(profileID: profile.id, restrictions: request.restrictions,
-                            slots: request.slots, week: week)
-        // Encode before replacing the saved week. Failed planning or encoding changes nothing.
-        let data = try JSONEncoder().encode(record)
-        defaults.set(data, forKey: key)
-        guard defaults.data(forKey: key) == data else { throw SaveError.storageUnavailable }
-        return week
+        return try persist(week, for: request, owner: profile.id)
         #else
         throw SaveError.catalogUnavailable
         #endif
     }
+
+    #if DEBUG
+    struct EditSnapshot {
+        let owner: UUID
+        let restrictions: Set<DietaryRestriction>
+        let week: WeeklyPlanner.Week
+
+        init(profile: User, week: WeeklyPlanner.Week) {
+            owner = profile.id
+            restrictions = profile.dietaryRestrictions
+            self.week = week
+        }
+    }
+
+    /// Snapshot and owner are captured when the sheet opens. A stale editor must not overwrite
+    /// a newer save, even if a different profile happens to generate exactly the same week.
+    @discardableResult
+    func editAndSave(expected: EditSnapshot, day: Int, meal: WeeklyPlanner.Meal,
+                     current: User?, completed: Bool, catalog: RecipeCatalog?) throws -> WeeklyPlanner.Week {
+        guard let profile = confirmedSavedProfile(current: current, completed: completed), profile.id == expected.owner,
+              profile.dietaryRestrictions == expected.restrictions
+        else { throw SaveError.staleEdit }
+        guard let catalog else { throw SaveError.catalogUnavailable }
+        guard case let .ready(saved) = load(current: current, completed: completed, catalog: catalog),
+              saved == expected.week else { throw SaveError.staleEdit }
+        let request = WeeklyPlanner.Request(confirmedProfile: profile)
+        guard let edited = WeeklyPlanner.replacing(meal, on: day, in: saved, for: request, catalog: catalog)
+        else { throw SaveError.invalidMeal }
+        // Do not commit an edit that makes the derived ingredient quantities unrepresentable.
+        _ = try WeeklyGroceryList.rows(for: edited, catalog: catalog)
+        return try persist(edited, for: request, owner: profile.id)
+    }
+
+    private func persist(_ week: WeeklyPlanner.Week, for request: WeeklyPlanner.Request,
+                         owner: UUID) throws -> WeeklyPlanner.Week {
+        let record = Record(profileID: owner, restrictions: request.restrictions,
+                            slots: request.slots, week: week)
+        // Encode before replacing the saved week. Failed planning or encoding changes nothing.
+        let data = try JSONEncoder().encode(record)
+        let prior = defaults.data(forKey: key)
+        defaults.set(data, forKey: key)
+        let observed = defaults.data(forKey: key)
+        guard observed == data else {
+            // If the write left no readable record, restore the prior bytes. Do not roll back
+            // a different, readable record that a second writer may have just saved.
+            if let prior, observed != prior,
+               observed.flatMap({ try? JSONDecoder().decode(Record.self, from: $0) }) == nil {
+                defaults.set(prior, forKey: key)
+            }
+            throw SaveError.storageUnavailable
+        }
+        return week
+    }
+    #endif
 }
