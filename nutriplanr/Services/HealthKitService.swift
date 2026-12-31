@@ -5,32 +5,8 @@ import HealthKit
 class HealthKitService {
     
     private let healthStore = HKHealthStore()
-    private var isAuthorized = false
     
     // MARK: - Authorization
-    func checkAuthorization(completion: @escaping (Bool) -> Void) {
-        guard isHealthKitAvailable() else {
-            print("HealthKit not available on this device")
-            completion(false)
-            return
-        }
-        
-        // Check if we have authorization for the types we need
-        guard let heightType = HKObjectType.quantityType(forIdentifier: .height) else {
-            print("Required HealthKit types not available")
-            completion(false)
-            return
-        }
-        
-        let status = healthStore.authorizationStatus(for: heightType)
-        let isAuthorized = status == .sharingAuthorized
-        
-        DispatchQueue.main.async {
-            self.isAuthorized = isAuthorized
-            completion(isAuthorized)
-        }
-    }
-    
     func requestAuthorization(completion: @escaping (Bool) -> Void) {
         guard isHealthKitAvailable() else {
             print("HealthKit not available on this device")
@@ -38,19 +14,16 @@ class HealthKitService {
             return
         }
         
-        // Define the types of data we want to read and write
+        // Only ask for reads; onboarding does not write measurements.
         var typesToRead: Set<HKObjectType> = []
-        var typesToWrite: Set<HKSampleType> = []
         
         // Safely add types with null checks
         if let heightType = HKObjectType.quantityType(forIdentifier: .height) {
             typesToRead.insert(heightType)
-            typesToWrite.insert(heightType)
         }
         
         if let bodyMassType = HKObjectType.quantityType(forIdentifier: .bodyMass) {
             typesToRead.insert(bodyMassType)
-            typesToWrite.insert(bodyMassType)
         }
         
         if let dateOfBirthType = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
@@ -69,13 +42,11 @@ class HealthKitService {
         }
         
         // Request authorization
-        healthStore.requestAuthorization(toShare: typesToWrite, read: typesToRead) { success, error in
+        healthStore.requestAuthorization(toShare: [], read: typesToRead) { success, error in
             DispatchQueue.main.async {
-                if let error = error {
-                    print("HealthKit authorization error: \(error)")
+                if error != nil {
                     completion(false)
                 } else {
-                    self.isAuthorized = success
                     completion(success)
                 }
             }
@@ -91,12 +62,12 @@ class HealthKitService {
         }
         
         let query = HKSampleQuery(sampleType: heightType, predicate: nil, limit: 1, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, samples, error in
-            guard let sample = samples?.first as? HKQuantitySample else {
+            guard error == nil, let sample = samples?.first as? HKQuantitySample else {
                 completion(nil)
                 return
             }
             
-            let heightInCm = sample.quantity.doubleValue(for: HKUnit(from: .centimeter))
+            let heightInCm = sample.quantity.doubleValue(for: HKUnit.meterUnit(with: .centi))
             let heightInInches = heightInCm / 2.54 // Convert cm to inches
             completion(heightInInches)
         }
@@ -111,7 +82,7 @@ class HealthKitService {
         }
         
         let query = HKSampleQuery(sampleType: bodyMassType, predicate: nil, limit: 1, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, samples, error in
-            guard let sample = samples?.first as? HKQuantitySample else {
+            guard error == nil, let sample = samples?.first as? HKQuantitySample else {
                 completion(nil)
                 return
             }
@@ -145,7 +116,7 @@ class HealthKitService {
     func fetchGender(completion: @escaping (Gender?) -> Void) {
         do {
             let biologicalSex = try healthStore.biologicalSex()
-            let gender: Gender
+            let gender: Gender?
             
             switch biologicalSex.biologicalSex {
             case .female:
@@ -155,9 +126,9 @@ class HealthKitService {
             case .other:
                 gender = .other
             case .notSet:
-                gender = .other
+                gender = nil
             @unknown default:
-                gender = .other
+                gender = nil
             }
             
             completion(gender)
@@ -172,32 +143,42 @@ class HealthKitService {
     func fetchUserData(completion: @escaping (HealthKitData) -> Void) {
         let group = DispatchGroup()
         var healthData = HealthKitData()
+        // The height and weight query callbacks may arrive on different queues.
+        let lock = NSLock()
         
         // Fetch height
         group.enter()
         fetchHeight { height in
+            lock.lock()
             healthData.height = height
+            lock.unlock()
             group.leave()
         }
         
         // Fetch weight
         group.enter()
         fetchWeight { weight in
+            lock.lock()
             healthData.weight = weight
+            lock.unlock()
             group.leave()
         }
         
         // Fetch age
         group.enter()
         fetchAge { age in
+            lock.lock()
             healthData.age = age
+            lock.unlock()
             group.leave()
         }
         
         // Fetch gender
         group.enter()
         fetchGender { gender in
+            lock.lock()
             healthData.gender = gender
+            lock.unlock()
             group.leave()
         }
         

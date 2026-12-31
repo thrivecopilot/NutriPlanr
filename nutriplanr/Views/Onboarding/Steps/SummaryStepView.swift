@@ -58,8 +58,8 @@ struct BasicInfoSummaryCard: View {
             icon: "person.fill"
         ) {
             VStack(spacing: Spacing.sm) {
-                SummaryRow(label: "Height", value: "\(Int(userProfile.height)) cm")
-                SummaryRow(label: "Weight", value: "\(Int(userProfile.weight)) kg")
+                SummaryRow(label: "Height", value: userProfile.summaryHeight())
+                SummaryRow(label: "Weight", value: userProfile.summaryWeight())
                 SummaryRow(label: "Age", value: "\(userProfile.age) years")
                 SummaryRow(label: "Gender", value: userProfile.gender.displayName)
                 SummaryRow(label: "Activity Level", value: userProfile.activityLevel.displayName)
@@ -80,8 +80,8 @@ struct GoalsSummaryCard: View {
                 SummaryRow(label: "Primary Goal", value: userProfile.primaryGoal.displayName)
                 SummaryRow(label: "Intensity", value: userProfile.goalIntensity.displayName)
                 
-                if let targetWeight = userProfile.targetWeight {
-                    SummaryRow(label: "Target Weight", value: "\(Int(targetWeight)) kg")
+                if let targetWeight = userProfile.summaryTargetWeight() {
+                    SummaryRow(label: "Target Weight", value: targetWeight)
                 }
                 
                 let maintenanceCalories = userProfile.calculateMaintenanceCalories()
@@ -142,16 +142,9 @@ struct HealthKitSummaryCard: View {
         ) {
             VStack(spacing: Spacing.sm) {
                 SummaryRow(
-                    label: "HealthKit Sync",
-                    value: userProfile.useHealthKit ? "Enabled" : "Disabled"
+                    label: "Apple Health import",
+                    value: userProfile.useHealthKit ? "Used available details" : "Not used"
                 )
-                
-                if userProfile.useHealthKit {
-                    SummaryRow(
-                        label: "Data Types",
-                        value: "Height, Weight, Age, Gender, Activity"
-                    )
-                }
             }
         }
     }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GoalsStepView: View {
     @Binding var userProfile: UserProfile
+    @FocusState private var targetWeightFocused: Bool
     @State private var targetWeightString: String = ""
     
     var body: some View {
@@ -46,6 +47,7 @@ struct GoalsStepView: View {
                                                 
                                                 HStack {
                                                     TextField("Target weight", text: $targetWeightString)
+                                                        .focused($targetWeightFocused)
                                                         .keyboardType(.decimalPad)
                                                         .textFieldStyle(RoundedBorderTextFieldStyle())
                                                         .onChange(of: targetWeightString) { newValue in
@@ -118,6 +120,9 @@ struct GoalsStepView: View {
                     GoalPreviewView(userProfile: userProfile)
                 }
             }
+        }
+        .toolbar {
+            MeasurementKeyboardToolbar { targetWeightFocused = false }
         }
         .onAppear {
             if let targetWeight = userProfile.targetWeight {

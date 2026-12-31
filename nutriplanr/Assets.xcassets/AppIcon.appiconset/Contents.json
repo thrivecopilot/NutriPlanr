@@ -48,12 +48,12 @@
       "scale": "3x",
       "filename": "NutriPlanr_180x180.png"
     },
-     {
-       "idiom": "ipad",
-       "size": "76x76",
-       "scale": "1x",
-       "filename": "NutriPlanr_80x80.png"
-     },
+    {
+      "idiom": "ipad",
+      "size": "76x76",
+      "scale": "1x",
+      "filename": "NutriPlanr_76x76.png"
+    },
     {
       "idiom": "ipad",
       "size": "76x76",
@@ -66,16 +66,15 @@
       "scale": "2x",
       "filename": "NutriPlanr_167x167.png"
     },
-     {
-       "idiom": "ios-marketing",
-       "size": "1024x1024",
-       "scale": "1x",
-       "filename": "NutriPlanr_2048x2048.png"
-     }
+    {
+      "idiom": "ios-marketing",
+      "size": "1024x1024",
+      "scale": "1x",
+      "filename": "NutriPlanr_1024x1024.png"
+    }
   ],
   "info": {
     "version": 1,
     "author": "xcode"
   }
 }
-

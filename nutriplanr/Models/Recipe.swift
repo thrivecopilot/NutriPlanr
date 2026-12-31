@@ -1,7 +1,7 @@
 import Foundation
 
 struct Recipe: Identifiable, Codable {
-    let id = UUID()
+    let id: UUID
     
     // Basic Information
     var name: String
@@ -56,12 +56,13 @@ struct Recipe: Identifiable, Codable {
     }
     
     // Initialization
-    init(name: String, description: String, cuisineType: CuisineType, 
+    init(id: UUID = UUID(), name: String, description: String, cuisineType: CuisineType,
          dietaryTags: Set<DietaryRestriction>, difficulty: Difficulty,
          prepTime: Int, cookTime: Int, servings: Int, calories: Double,
          protein: Double, carbohydrates: Double, fat: Double, fiber: Double,
          sugar: Double, sodium: Double, ingredients: [RecipeIngredient],
          instructions: [String], imageURL: String? = nil, tags: Set<String> = []) {
+        self.id = id
         self.name = name
         self.description = description
         self.cuisineType = cuisineType
@@ -86,13 +87,14 @@ struct Recipe: Identifiable, Codable {
 
 // MARK: - Supporting Types
 struct RecipeIngredient: Identifiable, Codable {
-    let id = UUID()
+    let id: UUID
     var ingredient: Ingredient
     var quantity: Double
     var unit: MeasurementUnit
     var notes: String?
     
-    init(ingredient: Ingredient, quantity: Double, unit: MeasurementUnit, notes: String? = nil) {
+    init(id: UUID = UUID(), ingredient: Ingredient, quantity: Double, unit: MeasurementUnit, notes: String? = nil) {
+        self.id = id
         self.ingredient = ingredient
         self.quantity = quantity
         self.unit = unit
@@ -100,25 +102,29 @@ struct RecipeIngredient: Identifiable, Codable {
     }
 }
 
-struct Ingredient: Identifiable, Codable {
-    let id = UUID()
+struct Ingredient: Identifiable, Codable, Equatable {
+    let id: UUID
     var name: String
     var category: IngredientCategory
+    /// State of the weighed ingredient, not a claim about its as-purchased weight.
+    var preparationState: String?
     var nutritionalInfo: NutritionalInfo
     var isAllergen: Bool
     var tags: Set<String>
     
-    init(name: String, category: IngredientCategory, nutritionalInfo: NutritionalInfo, 
-         isAllergen: Bool = false, tags: Set<String> = []) {
+    init(id: UUID = UUID(), name: String, category: IngredientCategory, nutritionalInfo: NutritionalInfo,
+         isAllergen: Bool = false, tags: Set<String> = [], preparationState: String? = nil) {
+        self.id = id
         self.name = name
         self.category = category
+        self.preparationState = preparationState
         self.nutritionalInfo = nutritionalInfo
         self.isAllergen = isAllergen
         self.tags = tags
     }
 }
 
-struct NutritionalInfo: Codable {
+struct NutritionalInfo: Codable, Equatable {
     var caloriesPer100g: Double
     var proteinPer100g: Double
     var carbohydratesPer100g: Double
