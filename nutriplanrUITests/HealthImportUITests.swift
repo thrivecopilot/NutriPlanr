@@ -49,7 +49,7 @@ final class HealthImportUITests: XCTestCase {
         let next = app.buttons["onboarding.next"]
         next.tap()
         XCTAssertTrue(app.staticTexts["Your Goals"].waitForExistence(timeout: 5))
-        let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).first
+        let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).firstMatch
         gain.tap()
         enter("Target weight", "145.75")
         for step in ["Dietary Preferences", "Meal Timing", "Budget", "Summary"] {
