@@ -4,6 +4,9 @@ struct BasicInfoStepView: View {
     @Binding var userProfile: UserProfile
     var reviewingHealthImport = false
     var scrollingNavigation: OnboardingNavigationView? = nil
+    private enum MeasurementField: Hashable { case feet, inches, weight, age }
+    @FocusState private var focusedField: MeasurementField?
+
     @State private var feetString = ""
     @State private var inchesString = ""
     @State private var weightString = ""
@@ -53,6 +56,7 @@ struct BasicInfoStepView: View {
                         
                         HStack(spacing: Spacing.sm) {
                             TextField("Feet", text: $feetString)
+                                .focused($focusedField, equals: .feet)
                                 .keyboardType(.numberPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .frame(maxWidth: .infinity)
@@ -65,6 +69,7 @@ struct BasicInfoStepView: View {
                                 .foregroundColor(AppColors.textSecondary)
                             
                             TextField("Inches", text: $inchesString)
+                                .focused($focusedField, equals: .inches)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .frame(maxWidth: .infinity)
@@ -86,6 +91,7 @@ struct BasicInfoStepView: View {
                         
                         HStack {
                             TextField("Weight", text: $weightString)
+                                .focused($focusedField, equals: .weight)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .onChange(of: weightString) { newValue in
@@ -106,6 +112,7 @@ struct BasicInfoStepView: View {
                             .foregroundColor(AppColors.text)
                         
                         TextField("Age", text: $ageString)
+                            .focused($focusedField, equals: .age)
                             .keyboardType(.numberPad)
                             .textFieldStyle(RoundedBorderTextFieldStyle())
                             .onChange(of: ageString) { newValue in
@@ -167,6 +174,9 @@ struct BasicInfoStepView: View {
                 if let scrollingNavigation { scrollingNavigation }
             }
         }
+        .toolbar {
+            MeasurementKeyboardToolbar { focusedField = nil }
+        }
         .onAppear {
             // Initialize with current values
             if UserProfile.isValidMeasurement(userProfile.height) {
@@ -192,6 +202,18 @@ struct BasicInfoStepView: View {
         }
         let height = Double(feet) * 12 + inches
         userProfile.height = UserProfile.isValidMeasurement(height) ? height : 0
+    }
+}
+
+// Number pads have no Return key. Let the user finish editing before scrolling to Next.
+struct MeasurementKeyboardToolbar: ToolbarContent {
+    let done: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done", action: done)
+                .accessibilityIdentifier("onboarding.dismissNumberPad")
+        }
     }
 }
 
