@@ -63,6 +63,23 @@ final class HealthImportUITests: XCTestCase {
     }
 
     @MainActor
+    func testLandscapeHeightFieldsRemainReachableWithKeyboardOpen() {
+        let device = XCUIDevice.shared
+        let original = device.orientation
+        device.orientation = .landscapeLeft
+        defer { device.orientation = original }
+        let app = launchOnboarding()
+        app.buttons["onboarding.manualEntry"].tap()
+        let feet = app.textFields["Feet"], inches = app.textFields["Inches"]
+        XCTAssertTrue(feet.waitForExistence(timeout: 5))
+        feet.tap()
+        feet.typeText("5")
+        inches.tap()
+        inches.typeText("6.25")
+        XCTAssertEqual(inches.value as? String, "6.25")
+    }
+
+    @MainActor
     func testManualEntryDoesNotOfferConfirmedSampleDefaults() {
         let app = launchOnboarding()
         let manual = app.buttons["onboarding.manualEntry"]
