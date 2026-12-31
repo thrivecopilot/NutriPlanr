@@ -23,6 +23,10 @@ struct HomeView: View {
                 .tabItem { Label("Home", systemImage: "house") }.tag(0)
             NutritionView(path: $path, revision: $revision, state: state, catalog: catalog)
                 .tabItem { Label("Plan", systemImage: "book") }.tag(1)
+            if let profileID = appStateManager.user?.id {
+                RecipeInboxView(profileID: profileID).id(profileID)
+                    .tabItem { Label("Recipes", systemImage: "tray") }.tag(3)
+            }
             ProfileView().tabItem { Label("Profile", systemImage: "person") }.tag(2)
         }
         .tint(PlannerStyle.accent)
