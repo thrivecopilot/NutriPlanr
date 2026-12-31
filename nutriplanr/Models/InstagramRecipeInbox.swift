@@ -64,14 +64,15 @@ enum InstagramRecipeImport {
     static func ingredientSuggestions(_ caption: String?) -> String {
         guard let caption, caption.utf8.count <= 24_000 else { return "" }
         var lines: [String] = [], inside = false
-        for line in caption.components(separatedBy: .newlines) {
+        for line in caption.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines) {
             let cleaned = line.trimmingCharacters(in: .whitespaces)
             if !inside {
                 inside = ["ingredients", "ingredients:"].contains(cleaned.lowercased())
                 continue
             }
             if cleaned.isEmpty { if !lines.isEmpty { break }; continue }
-            let item = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "•*- "))
+            let bullet = ["•", "- ", "* "].first { cleaned.hasPrefix($0) }
+            let item = bullet.map { String(cleaned.dropFirst($0.count)).trimmingCharacters(in: .whitespaces) } ?? cleaned
             guard item.utf8.count <= 130, item.range(of: #"^(?:[0-9]+(?:\.[0-9]+)?(?: [0-9]+/[0-9]+|/[0-9]+)?|[0-9]*[¼½¾⅓⅔⅛⅜⅝⅞])\s+\p{L}"#, options: .regularExpression) != nil,
                   !item.contains("://"), !item.contains("@"), !item.contains("#"), !item.contains("!") else { break }
             lines.append(item)
@@ -91,7 +92,11 @@ enum InstagramRecipeImport {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+        var data = Data()
+        while let chunk = try handle.read(upToCount: min(65_536, maxBytes + 1 - data.count)), !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maxBytes else { throw InstagramInboxError.tooLarge }
+        }
         return try decode(data, filename: url.lastPathComponent)
     }
 

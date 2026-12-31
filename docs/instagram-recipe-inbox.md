@@ -1,6 +1,6 @@
 # Instagram recipe inbox (review slice)
 
-**User path:** Recipes → Choose Saved JSON file → pick a folder → select individual posts (nothing is preselected) → Save. Open a draft to revisit the original post, edit a name, ingredients and your own preparation notes, or remove it. For a single post, copy its full permalink in Instagram, paste it on the Recipes tab, then review. No account connection or sharing extension is required.
+**User path:** Recipes → Choose Saved JSON file → pick a folder → select individual posts (nothing is preselected) → Save. Use the source arrow in the review list to check a link-only post before deciding. Open a draft to revisit the original post, edit a name, ingredients and your own preparation notes, or remove it. For a single post, copy its full permalink in Instagram, paste it on the Recipes tab, then review. No account connection or sharing extension is required.
 
 In Instagram's Accounts Center / Meta Account, choose Export your information → Export to device → your Instagram profile → **Saved only**, JSON. Unzip on your own device. Pick **only** `saved_collections.json` or `saved_posts.json`, not the ZIP, messages or full account archive. No data leaves NutriPlanr in the import path. Opening the original source is a separate user action, subject to Instagram's normal access rules. Draft files are per profile in Application Support, protected at rest by iOS and marked excluded from backups.
 

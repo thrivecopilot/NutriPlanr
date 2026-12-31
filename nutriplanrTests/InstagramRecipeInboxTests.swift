@@ -67,6 +67,8 @@ final class InstagramRecipeInboxTests: XCTestCase {
         XCTAssertEqual(groups[0].entries.count, 1); XCTAssertEqual(groups[0].skipped, 1)
     }
     func testSuggestionsDoNotGuessOrTreatNumberedStepsAsIngredients() {
+        XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\r\n- 1 tbsp oil\r\n* 2 cups oats"), "1 tbsp oil\n2 cups oats")
+        XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\n-1 cup beans"), "")
         XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("A recipe uses 2 eggs."), "")
         XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\n• 1 1/2 cups beans\n2. Stir gently."), "1 1/2 cups beans")
         XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\nSee full recipe at https://example.org"), "")

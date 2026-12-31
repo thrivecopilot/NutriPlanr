@@ -123,20 +123,29 @@ private struct InboxReviewView: View {
                         }
                     }
                     ForEach(group.entries) { draft in
-                        Button {
-                            if !selected.insert(draft.id).inserted { selected.remove(draft.id) }
-                        } label: {
-                            HStack {
-                                Image(systemName: selected.contains(draft.id) ? "checkmark.circle.fill" : "circle")
-                                VStack(alignment: .leading) {
-                                    Text(draft.displayName)
-                                    if !draft.ingredients.isEmpty {
-                                        Text(draft.ingredients).font(.caption).foregroundStyle(.secondary)
-                                    } else { Text("Link only").font(.caption).foregroundStyle(.secondary) }
+                        HStack {
+                            Button {
+                                if !selected.insert(draft.id).inserted { selected.remove(draft.id) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: selected.contains(draft.id) ? "checkmark.circle.fill" : "circle")
+                                    VStack(alignment: .leading) {
+                                        Text(draft.displayName)
+                                        if !draft.ingredients.isEmpty {
+                                            Text(draft.ingredients).font(.caption).foregroundStyle(.secondary)
+                                        } else { Text("Link only").font(.caption).foregroundStyle(.secondary) }
+                                    }
                                 }
-                            }
-                        }.accessibilityAddTraits(selected.contains(draft.id) ? .isSelected : [])
-                        .accessibilityIdentifier("reviewPost-\(draft.id)")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            .accessibilityAddTraits(selected.contains(draft.id) ? .isSelected : [])
+                            .accessibilityIdentifier("reviewPost-\(draft.id)")
+                            Link(destination: draft.source) {
+                                Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                            }.buttonStyle(.borderless)
+                            .accessibilityLabel("Open original Instagram post \(draft.id)")
+                        }
                     }
                     if group.entries.isEmpty { Text("No supported post links in this list.") }
                     if group.skipped > 0 { Text("Unsupported records skipped: \(group.skipped)") }
