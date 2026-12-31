@@ -71,6 +71,16 @@ final class InstagramRecipeInboxTests: XCTestCase {
         XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\n• 1 1/2 cups beans\n2. Stir gently."), "1 1/2 cups beans")
         XCTAssertEqual(InstagramRecipeImport.ingredientSuggestions("Ingredients:\nSee full recipe at https://example.org"), "")
     }
+    func testSelectedFileEntryReadsAnActualCollectionJSONFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("saved_collections.json")
+        try bytes([collection("Batch cook", members: [fields(link)])]).write(to: file)
+        let batch = try InstagramRecipeImport.readFile(file)
+        XCTAssertEqual(batch.first?.name, "Batch cook")
+        XCTAssertEqual(batch.first?.entries.first?.source.absoluteString, link)
+    }
     func testSelectionPersistenceIsolationEditsAndDeletion() throws {
         let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: root) }
