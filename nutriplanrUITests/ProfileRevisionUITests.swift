@@ -15,7 +15,7 @@ final class ProfileRevisionUITests: XCTestCase {
             let app = launch(seed)
             let repair = app.buttons["repairProfile"]
             XCTAssertTrue(repair.waitForExistence(timeout: 5))
-            XCTAssertFalse(app.tabBars.buttons["Dashboard"].exists)
+            XCTAssertFalse(app.tabBars.buttons["Home"].exists)
             repair.tap()
             XCTAssertFalse(app.buttons["saveProfile"].isEnabled)
             XCTAssertEqual(app.textFields["profileHeight"].value as? String, "Required")
@@ -35,7 +35,7 @@ final class ProfileRevisionUITests: XCTestCase {
         age.typeText(XCUIKeyboardKey.delete.rawValue + "37")
         XCTAssertEqual(age.value as? String, "37", "Verify the replacement before saving")
         app.buttons["saveProfile"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Dashboard"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 5))
         app.terminate()
         let reopened = launch(nil)
         reopened.tabBars.buttons["Profile"].tap()
@@ -48,7 +48,7 @@ final class ProfileRevisionUITests: XCTestCase {
     func testCancellingAndSavingRestrictionHaveDifferentEffectsOnWeek() {
         let app = launch("valid")
         let tabs = app.tabBars
-        tabs.buttons["Nutrition"].tap()
+        tabs.buttons["Plan"].tap()
         app.buttons["weeklyPlanGenerate"].tap()
         app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
         XCTAssertTrue(app.staticTexts["weeklyPlanSaved"].waitForExistence(timeout: 5))
@@ -69,7 +69,7 @@ final class ProfileRevisionUITests: XCTestCase {
             app.navigationBars.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.staticTexts["Vegan"].waitForExistence(timeout: 5), app.debugDescription)
             if save { app.buttons["saveProfile"].tap() } else { app.buttons["Cancel"].tap() }
-            tabs.buttons["Nutrition"].tap()
+            tabs.buttons["Plan"].tap()
             if save {
                 XCTAssertTrue(app.staticTexts["Saved week needs review"].waitForExistence(timeout: 5))
                 XCTAssertFalse(app.staticTexts["weeklyPlanDay1"].exists)

@@ -7,7 +7,7 @@ final class WeeklyPlanUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset", "-weeklyPlanUITestUnrestricted"]
         app.launch()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Plan"].tap()
         app.buttons["weeklyPlanGenerate"].tap()
         app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
         let row = app.descendants(matching: .any)["meal-1-breakfast"]
@@ -28,7 +28,7 @@ final class WeeklyPlanUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset"]
         app.launch()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Plan"].tap()
         app.buttons["weeklyPlanGenerate"].tap()
         app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
         let edit = app.buttons["editMeal-1-breakfast"]
@@ -49,7 +49,7 @@ final class WeeklyPlanUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-weeklyPlanUITest"]
         app.launch()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Plan"].tap()
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
         XCTAssertTrue(choices[changed].waitForExistence(timeout: 5))
@@ -79,15 +79,15 @@ final class WeeklyPlanUITests: XCTestCase {
         let day = app.staticTexts["weeklyPlanDay1"]
         XCTAssertTrue(day.exists)
 
-        app.tabBars.buttons["Dashboard"].tap()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Home"].tap()
+        app.tabBars.buttons["Plan"].tap()
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertTrue(day.exists)
 
         app.terminate()
         app.launchArguments = ["-weeklyPlanUITest"]
         app.launch()
-        app.tabBars.buttons["Nutrition"].tap()
+        app.tabBars.buttons["Plan"].tap()
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         XCTAssertTrue(day.exists)
         let grocery = app.buttons["weeklyGroceryList"]
