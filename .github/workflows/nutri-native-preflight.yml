@@ -21,16 +21,19 @@ jobs:
           cd native-source
           stack=26ad2a95ac49b9aa43dde079634632215160e8a9
           main=5dc2bc70b76739216cf962e8eb2c2e2e4fe34cc7
-          health=3a96a3080670240259db13b37afc1b7eb74da83a
+          health=a7683e14d615d1aff3af54a0cf10b641552067d4
           schedule=55f0acd1905bb7a03eb90788e63f35ab716982c5
           repair=4604976afe581ae47bbcd621b959b7de8ef666c9
-          for ref in "$stack" "$main" "$health" "$schedule" "$repair"; do
+          prior_edit=a581f3bd991fa68a7eafca4f2e10e95115ddef69
+          edit=b93135c24ffc1e5e2aa3f977d8b575241a4cd25e
+          for ref in "$stack" "$main" "$health" "$schedule" "$repair" "$prior_edit" "$edit"; do
             git fetch --no-tags origin "$ref"
             test "$(git rev-parse FETCH_HEAD)" = "$ref"
           done
           git checkout --detach "$stack"
           git diff --binary "$main" "$health" | git apply --index
           git diff --binary "$schedule" "$repair" | git apply --index
+          git diff --binary "$prior_edit" "$edit" | git apply --index
           # Existing blank-line spaces are not build diagnostics. Keep conflict and other whitespace checks fatal.
           git -c core.whitespace=-blank-at-eol diff --cached --check
           if ! git diff --cached --check; then
@@ -67,7 +70,7 @@ jobs:
           set -euo pipefail
           cd "$NATIVE_SOURCE"
           test -n "$SIMULATOR_UDID"
-          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Release -derivedDataPath "$RUNNER_TEMP/release-build" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/release.xcresult" CODE_SIGN_IDENTITY=- test
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Release -derivedDataPath "$RUNNER_TEMP/release-build" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/release.xcresult" ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- test
       - name: Require the intended tests in successful result bundles
         if: success()
         shell: bash
