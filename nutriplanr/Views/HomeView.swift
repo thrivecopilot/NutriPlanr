@@ -26,7 +26,22 @@ struct HomeView: View {
             ProfileView().tabItem { Label("Profile", systemImage: "person") }.tag(2)
         }
         .tint(PlannerStyle.accent)
+        #if DEBUG
+        // XCUITest may reset simulator appearance when launching. Only the
+        // isolated synthetic preview fixture can request a capture override.
+        .preferredColorScheme(previewScheme)
+        #endif
     }
+
+    #if DEBUG
+    private var previewScheme: ColorScheme? {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-weeklyPlanUITest") else { return nil }
+        if args.contains("-plannerPreviewDark") { return .dark }
+        if args.contains("-plannerPreviewLight") { return .light }
+        return nil
+    }
+    #endif
 
     private func savedPlan(catalog: RecipeCatalog?, revision _: Int) -> WeeklyPlanStore.State {
         appStateManager.weeklyPlanStore.load(current: appStateManager.user,
@@ -48,6 +63,7 @@ private struct DashboardView: View {
                         .font(.headline).foregroundStyle(PlannerStyle.accent)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Your week.").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                            .modifier(PlannerPreviewTraitProbe(identifier: "homeTitle"))
                         Text("A simple plan for what to eat and prepare.").foregroundStyle(PlannerStyle.muted)
                     }
                     VStack(alignment: .leading, spacing: 12) {

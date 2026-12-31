@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NutritionView: View {
     @EnvironmentObject private var appStateManager: AppStateManager
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
     @Binding var path: [PlannerRoute]
@@ -110,6 +111,7 @@ struct NutritionView: View {
 
     private var planTitle: some View {
         Text("Weekly plan").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            .modifier(PlannerPreviewTraitProbe(identifier: "plannerTitle"))
     }
 
     @ViewBuilder private var groceryLink: some View {
@@ -157,30 +159,7 @@ struct NutritionView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Your saved seven-day sample").font(.subheadline).foregroundStyle(PlannerStyle.muted)
                 .accessibilityIdentifier("weeklyPlanSaved")
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(week.days, id: \.number) { day in
-                        let selected = day.number == dayNumber
-                        Button {
-                            dayNumber = day.number
-                        } label: {
-                            VStack(spacing: 2) {
-                                Text("Day").font(.caption2)
-                                Text(day.number.formatted()).font(.headline)
-                            }
-                                .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 44)
-                                .foregroundStyle(selected ? PlannerStyle.onAccent : PlannerStyle.ink)
-                                .background(selected ? PlannerStyle.accent : PlannerStyle.panel,
-                                            in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Day \(day.number)")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityIdentifier("chooseDay\(day.number)")
-                    }
-                }
-            }
-            .scrollIndicators(.automatic).accessibilityIdentifier("plannerDays")
+            daySelector(week.days)
             if let day = week.days.first(where: { $0.number == dayNumber }) {
                 dayTotals(day)
                 VStack(alignment: .leading, spacing: 8) {
@@ -222,6 +201,52 @@ struct NutritionView: View {
             Text("Sample recipes and nutrition values are synthetic, not nutrition advice. Macro targets, budget, cuisines and fasting times are not evaluated.")
                 .font(.footnote).foregroundStyle(PlannerStyle.muted)
         }
+    }
+
+    // Keep the same single-row appearance when it fits. At narrow widths or
+    // accessibility text sizes, wrap into the existing vertical scroll instead
+    // of requiring an off-screen horizontal target.
+    private func daySelector(_ days: [WeeklyPlanner.Day]) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                dayGrid(days)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(days, id: \.number) { day in dayButton(day.number) }
+                    }.fixedSize(horizontal: true, vertical: false)
+                    dayGrid(days)
+                }
+            }
+        }
+    }
+
+    private func dayGrid(_ days: [WeeklyPlanner.Day]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 110 : 60),
+                                    spacing: 6)], spacing: 6) {
+            ForEach(days, id: \.number) { day in dayButton(day.number).frame(maxWidth: .infinity) }
+        }
+    }
+
+    private func dayButton(_ number: Int) -> some View {
+        let selected = number == dayNumber
+        return Button {
+            dayNumber = number
+        } label: {
+            VStack(spacing: 2) {
+                Text("Day").font(.caption2)
+                Text(number.formatted()).font(.headline)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(selected ? PlannerStyle.onAccent : PlannerStyle.ink)
+            .background(selected ? PlannerStyle.accent : PlannerStyle.panel,
+                        in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Day \(number)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("chooseDay\(number)")
     }
 
     private func dayTotals(_ day: WeeklyPlanner.Day) -> some View {

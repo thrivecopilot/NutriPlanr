@@ -63,3 +63,27 @@ struct PlannerLinkRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// A synthetic UI test can assert the effective SwiftUI environment, rather
+/// than trusting the runner's requested appearance. No production AX changes.
+struct PlannerPreviewTraitProbe: ViewModifier {
+    let identifier: String
+    #if DEBUG
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-weeklyPlanUITest"),
+           ProcessInfo.processInfo.arguments.contains("-verifyPlannerTraits") {
+            content.accessibilityIdentifier(identifier)
+                .accessibilityValue("\(scheme == .dark ? "dark" : "light"),\(textSize.isAccessibilitySize ? "accessibility" : "standard")")
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
