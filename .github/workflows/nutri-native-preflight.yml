@@ -21,12 +21,13 @@ jobs:
           cd native-source
           stack=26ad2a95ac49b9aa43dde079634632215160e8a9
           main=5dc2bc70b76739216cf962e8eb2c2e2e4fe34cc7
-          health=a7683e14d615d1aff3af54a0cf10b641552067d4
+          health=9ec6e278ddeb95bcc5c2cd3b06723e799da5d844
           schedule=55f0acd1905bb7a03eb90788e63f35ab716982c5
-          repair=4604976afe581ae47bbcd621b959b7de8ef666c9
+          repair=4ed4207fb2ce8c7daaef5320914b77b32ce98b40
           prior_edit=a581f3bd991fa68a7eafca4f2e10e95115ddef69
           edit=b93135c24ffc1e5e2aa3f977d8b575241a4cd25e
-          for ref in "$stack" "$main" "$health" "$schedule" "$repair" "$prior_edit" "$edit"; do
+          icon=3b8b2ae1372f5d642727934a6b27d32e54789ac2
+          for ref in "$icon" "$stack" "$main" "$health" "$schedule" "$repair" "$prior_edit" "$edit"; do
             git fetch --no-tags origin "$ref"
             test "$(git rev-parse FETCH_HEAD)" = "$ref"
           done
@@ -34,6 +35,7 @@ jobs:
           git diff --binary "$main" "$health" | git apply --index
           git diff --binary "$schedule" "$repair" | git apply --index
           git diff --binary "$prior_edit" "$edit" | git apply --index
+          git diff --binary "$main" "$icon" | git apply --index
           # Existing blank-line spaces are not build diagnostics. Keep conflict and other whitespace checks fatal.
           git -c core.whitespace=-blank-at-eol diff --cached --check
           if ! git diff --cached --check; then
@@ -97,6 +99,7 @@ jobs:
               return list(gather(json.loads((root / (config + "-tests.json")).read_text())))
           debug, release = passed("debug"), passed("release")
           expected = [
+              "testLandscapeHeightFieldsRemainReachableWithKeyboardOpen",
               "testSwapToAnotherEligibleRecipe",
               "testRestrictedMealEditCancelSaveAndRelaunch",
               "testBothEntryPointsAndRelaunchRestoreSavedWeek",
@@ -110,5 +113,5 @@ jobs:
           for name in expected:
               assert any(name in p for p in debug), "Debug expected passing test not found: " + name
           assert any("releaseNeverLoadsOrWritesDevelopmentRecord" in p for p in release), "Release isolation test not found or not passing"
-          print("Verified all nine named Debug UI tests and Release isolation test pass.")
+          print("Verified all ten named Debug UI tests and Release isolation test pass.")
           PY
