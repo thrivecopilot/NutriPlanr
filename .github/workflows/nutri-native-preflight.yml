@@ -21,7 +21,7 @@ jobs:
           cd native-source
           stack=26ad2a95ac49b9aa43dde079634632215160e8a9
           main=5dc2bc70b76739216cf962e8eb2c2e2e4fe34cc7
-          health=f8fbc8e73613bfcb32c6d40cda2a7efc19fba248
+          health=9d47e9288cbf1782d3cb109d218163b9a3bb3de2
           schedule=55f0acd1905bb7a03eb90788e63f35ab716982c5
           repair=4ed4207fb2ce8c7daaef5320914b77b32ce98b40
           prior_edit=a581f3bd991fa68a7eafca4f2e10e95115ddef69
