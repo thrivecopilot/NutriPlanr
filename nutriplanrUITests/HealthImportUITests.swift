@@ -53,10 +53,20 @@ final class HealthImportUITests: XCTestCase {
             field.typeText(value)
             XCTAssertEqual(field.value as? String, value, "Unexpected value in \(placeholder)")
         }
+        func finishNumberEntry() {
+            let keyboard = app.keyboards.firstMatch
+            guard keyboard.exists else { return } // A hardware keyboard does not cover the form.
+            let done = app.buttons["onboarding.dismissNumberPad"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5), "Number pad must offer a way to finish entry")
+            done.tap()
+            let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
+            XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "Done must dismiss the keyboard")
+        }
         enter("Feet", "5")
         enter("Inches", "6.25")
         enter("Weight", "140.5")
         enter("Age", "40")
+        finishNumberEntry()
         app.buttons["Other"].tap()
         app.buttons["Select activity level"].tap()
         app.buttons["Moderate"].tap()
@@ -64,10 +74,12 @@ final class HealthImportUITests: XCTestCase {
         let ready = NSPredicate(format: "exists == true AND enabled == true")
         let readyResult = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: next)], timeout: 5)
         guard readyResult == .completed else { return XCTFail("Basic Info Next did not enable after valid entries. " + app.debugDescription) }
-        if !next.isHittable {
+        // A scrollable, offscreen child can report hittable. Reveal it before tapping.
+        let viewport = app.windows.firstMatch.frame
+        for _ in 0..<4 where !viewport.contains(next.frame) || !next.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
-        guard next.isHittable else { return XCTFail("Basic Info Next is offscreen or covered. " + app.debugDescription) }
+        guard viewport.contains(next.frame), next.isHittable else { return XCTFail("Basic Info Next is offscreen or covered. " + app.debugDescription) }
         next.tap()
         guard app.staticTexts["Your Goals"].waitForExistence(timeout: 5) else {
             return XCTFail("Tapping enabled Basic Info Next did not show Goals. " + app.debugDescription)
@@ -75,6 +87,7 @@ final class HealthImportUITests: XCTestCase {
         let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).firstMatch
         gain.tap()
         enter("Target weight", "145.75")
+        finishNumberEntry()
         for step in ["Dietary Preferences", "Meal Timing", "Budget", "Summary"] {
             next.tap()
             XCTAssertTrue(app.staticTexts[step].firstMatch.waitForExistence(timeout: 5))
