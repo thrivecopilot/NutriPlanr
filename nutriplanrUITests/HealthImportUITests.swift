@@ -114,7 +114,9 @@ final class HealthImportUITests: XCTestCase {
         feet.typeText("5")
         inches.tap()
         inches.typeText("6.25")
-        XCTAssertEqual(inches.value as? String, "6.25")
+        let valueMatches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "6.25"), object: inches)
+        XCTAssertEqual(XCTWaiter.wait(for: [valueMatches], timeout: 5), .completed,
+                       "Both height fields must remain reachable and accept the full value with the keyboard open")
     }
 
     @MainActor
