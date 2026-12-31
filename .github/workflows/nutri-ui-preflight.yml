@@ -1,0 +1,137 @@
+name: NutriPlanr Home and Plan preview
+on:
+  push:
+    branches: [codex/nutri-ui-preflight]
+permissions: {}
+jobs:
+  simulator:
+    if: github.repository == 'thrivecopilot/NutriPlanr' && github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Verify exact UI and isolated onboarding test source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-checkout https://github.com/thrivecopilot/NutriPlanr.git ui-source
+          cd ui-source
+          ui=34603651c50bb1b8388e9db69f79bd71e8c73388
+          old=9ec6e278ddeb95bcc5c2cd3b06723e799da5d844
+          new=8b4273120ebd66a0242454c89043d282a8995a34
+          git checkout --detach "$ui"
+          test "$(git rev-parse 'HEAD^{tree}')" = e533e0440b7a523059c3768be62093cdc9084c8b
+          test "$(git diff --name-only "$old" "$new")" = nutriplanrUITests/HealthImportUITests.swift
+          git diff --binary "$old" "$new" | git apply --index
+          test "$(git write-tree)" = ff6c14963fc15e57e5c80f47bac7a144f4ebf4d0
+          echo "Verified integrated source: $(git write-tree)"
+          echo "SRC=$PWD" >> "$GITHUB_ENV"
+      - name: Boot an isolated iPhone 16 with iOS 18.5
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/simulators.json"
+          id=$(python3 -c 'import json,sys; print(next(x["udid"] for x in json.load(open(sys.argv[1]))["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-18-5"] if x["isAvailable"] and x["name"]=="iPhone 16"))' "$RUNNER_TEMP/simulators.json")
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl ui "$id" appearance light
+          echo "SIM=$id" >> "$GITHUB_ENV"
+      - name: Debug model and UI suite in light appearance
+        id: light
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Debug" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/light.xcresult" CODE_SIGN_IDENTITY=- test
+      - name: Capture the same native screens in dark appearance
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcrun simctl ui "$SIM" appearance dark
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Debug" -parallel-testing-enabled NO -only-testing:nutriplanrUITests/PlannerPresentationUITests/testCaptureSyntheticSavedHomeAndPlan -resultBundlePath "$RUNNER_TEMP/dark.xcresult" CODE_SIGN_IDENTITY=- test-without-building
+      - name: Export four explicitly named synthetic previews only
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for theme in light dark; do
+            mkdir -p "$RUNNER_TEMP/export-$theme"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$theme.xcresult" --output-path "$RUNNER_TEMP/export-$theme" --test-id 'PlannerPresentationUITests/testCaptureSyntheticSavedHomeAndPlan()'
+          done
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          def objects(x):
+              if isinstance(x, dict):
+                  yield x
+                  for value in x.values(): yield from objects(value)
+              if isinstance(x, list):
+                  for value in x: yield from objects(value)
+          for theme in ["light", "dark"]:
+              folder = root / ("export-" + theme)
+              manifest = list(objects(json.loads((folder / "manifest.json").read_text())))
+              for screen in ("Home", "Plan"):
+                  wanted = "NutriPlanr-" + screen + "-synthetic"
+                  matches = [e for e in manifest if str(e.get("suggestedHumanReadableName", "")).startswith(wanted)
+                             and e.get("exportedFileName")]
+                  assert len(matches) == 1, (theme, screen, "named synthetic capture missing or ambiguous")
+                  name = matches[0]["exportedFileName"]
+                  assert pathlib.Path(name).name == name
+                  image = folder / name
+                  out = folder / (screen + ".jpg")
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "68",
+                                  "--resampleWidth", "480", str(image), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+                  raw = out.read_bytes()
+                  assert raw.startswith(b"\xff\xd8") and 1000 < len(raw) <= 96000
+                  encoded = base64.b64encode(raw).decode("ascii")
+                  print(f"NUTRI_PREVIEW {theme} {screen} {len(raw)} {hashlib.sha256(raw).hexdigest()}")
+                  for i in range(0,len(encoded),1600): print(f"NUTRI_DATA {theme} {screen} {i} {encoded[i:i+1600]}")
+          PY
+      - name: Release native suite with preview data disabled
+        id: release
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcrun simctl ui "$SIM" appearance light
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Release -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Release" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/release.xcresult" ENABLE_TESTABILITY=YES CODE_SIGN_IDENTITY=- test
+      - name: Require applicable named tests in both configurations
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for cfg in light dark release; do
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/$cfg.xcresult"
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/$cfg.xcresult" > "$RUNNER_TEMP/$cfg.json"
+          done
+          python3 - <<'PY'
+          import json,os,pathlib
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          def passes(x):
+              if isinstance(x,dict):
+                  if str(x.get("result","")).lower()=="passed":
+                      yield x.get("name","")+" "+x.get("nodeIdentifier","")
+                  for i in x.values(): yield from passes(i)
+              if isinstance(x,list):
+                  for i in x: yield from passes(i)
+          onboarding=["testLandscapeHeightFieldsRemainReachableWithKeyboardOpen",
+                      "testOnboardingReviewUsesEnteredMeasurementUnits","testLandscapeOnboardingReviewUsesEnteredMeasurementUnits",
+                      "testSkippingAppleHealthRequiresManualConfirmation","testManualEntryDoesNotOfferConfirmedSampleDefaults"]
+          for k,req in {"light":onboarding+["testSelectAllSevenDaysAndEditOnlyTheSelectedDay",
+                         "testLargeTextKeepsHomeAndDayActionsReachable","testCaptureSyntheticSavedHomeAndPlan",
+                         "testSwapToAnotherEligibleRecipe","testRestrictedMealEditCancelSaveAndRelaunch",
+                         "testBothEntryPointsAndRelaunchRestoreSavedWeek","testMissingAndMalformedDoNotRouteToHomeOrSilentlyFillRepair",
+                         "testRepairAndRelaunchUseCorrectedDetails","testCancellingAndSavingRestrictionHaveDifferentEffectsOnWeek"],
+                        "dark":["testCaptureSyntheticSavedHomeAndPlan"],"release":onboarding+[
+                         "testReleaseNeverOffersSamplePlanningActions","releaseNeverLoadsOrWritesDevelopmentRecord"]}.items():
+              ok=list(passes(json.loads((root/(k+".json")).read_text())))
+              for name in req: assert any(name in entry for entry in ok), (k,name,"not passed")
+              print(k,"required checks passed",len(req))
+          PY
