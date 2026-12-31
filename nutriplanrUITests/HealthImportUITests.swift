@@ -1,6 +1,7 @@
 import XCTest
 
 final class HealthImportUITests: XCTestCase {
+    @MainActor
     private func launchOnboarding() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-isOnboardingComplete", "NO"]
@@ -8,6 +9,7 @@ final class HealthImportUITests: XCTestCase {
         return app
     }
 
+    @MainActor
     func testSkippingAppleHealthRequiresManualConfirmation() {
         let app = launchOnboarding()
         let healthImport = app.buttons["onboarding.healthImport"]
@@ -24,6 +26,7 @@ final class HealthImportUITests: XCTestCase {
         XCTAssertFalse(app.buttons["onboarding.next"].isEnabled)
     }
 
+    @MainActor
     func testOnboardingReviewUsesEnteredMeasurementUnits() {
         // Use synthetic input and do not complete onboarding or save a real profile.
         let app = XCUIApplication()
@@ -59,6 +62,7 @@ final class HealthImportUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["145.75 lb"].exists)
     }
 
+    @MainActor
     func testManualEntryDoesNotOfferConfirmedSampleDefaults() {
         let app = launchOnboarding()
         let manual = app.buttons["onboarding.manualEntry"]
