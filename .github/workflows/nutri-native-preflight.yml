@@ -1,0 +1,105 @@
+name: NutriPlanr isolated native test
+on:
+  push:
+    branches:
+      - codex/nutri-native-preflight
+permissions: {}
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Fetch pinned public sources and integrate independent patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-checkout https://github.com/thrivecopilot/NutriPlanr.git native-source
+          cd native-source
+          stack=26ad2a95ac49b9aa43dde079634632215160e8a9
+          main=5dc2bc70b76739216cf962e8eb2c2e2e4fe34cc7
+          health=3a96a3080670240259db13b37afc1b7eb74da83a
+          schedule=55f0acd1905bb7a03eb90788e63f35ab716982c5
+          repair=4604976afe581ae47bbcd621b959b7de8ef666c9
+          for ref in "$stack" "$main" "$health" "$schedule" "$repair"; do
+            git fetch --no-tags origin "$ref"
+            test "$(git rev-parse FETCH_HEAD)" = "$ref"
+          done
+          git checkout --detach "$stack"
+          git diff --binary "$main" "$health" | git apply --index
+          git diff --binary "$schedule" "$repair" | git apply --index
+          git diff --cached --check
+          echo "Combined source tree: $(git write-tree)"
+          echo "NATIVE_SOURCE=$PWD" >> "$GITHUB_ENV"
+      - name: Select Xcode and an available iOS 18.5 simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NATIVE_SOURCE"
+          xcodebuild -version
+          xcrun simctl list devices available
+          xcodebuild -list -json -project nutriplanr.xcodeproj > "$RUNNER_TEMP/schemes.json"
+          python3 -c 'import json,sys; assert "nutriplanr" in json.load(open(sys.argv[1]))["project"]["schemes"], "nutriplanr scheme missing"' "$RUNNER_TEMP/schemes.json"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          udid=$(python3 -c 'import json,sys; ds=json.load(open(sys.argv[1]))["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-18-5"]; ds=[d for d in ds if d.get("isAvailable") and d["name"].startswith("iPhone")]; print(next((d["udid"] for d in ds if d["name"]=="iPhone 16"), ds[0]["udid"]))' "$RUNNER_TEMP/devices.json")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Debug native unit and UI tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NATIVE_SOURCE"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Debug -derivedDataPath "$RUNNER_TEMP/debug-build" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/debug.xcresult" CODE_SIGN_IDENTITY=- test
+      - name: Release native tests
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NATIVE_SOURCE"
+          test -n "$SIMULATOR_UDID"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -configuration Release -derivedDataPath "$RUNNER_TEMP/release-build" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/release.xcresult" CODE_SIGN_IDENTITY=- test
+      - name: Require the intended tests in successful result bundles
+        if: success() || failure()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in debug release; do
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/$config.xcresult"
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/$config.xcresult" > "$RUNNER_TEMP/$config-tests.json"
+          done
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          def gather(x):
+              if isinstance(x, dict):
+                  if str(x.get("result", "")).lower() == "passed":
+                      yield str(x.get("name", "")) + " " + str(x.get("nodeIdentifier", ""))
+                  for v in x.values():
+                      yield from gather(v)
+              elif isinstance(x, list):
+                  for v in x:
+                      yield from gather(v)
+          def passed(config):
+              return list(gather(json.loads((root / (config + "-tests.json")).read_text())))
+          debug, release = passed("debug"), passed("release")
+          expected = [
+              "testSwapToAnotherEligibleRecipe",
+              "testRestrictedMealEditCancelSaveAndRelaunch",
+              "testBothEntryPointsAndRelaunchRestoreSavedWeek",
+              "testSkippingAppleHealthRequiresManualConfirmation",
+              "testOnboardingReviewUsesEnteredMeasurementUnits",
+              "testManualEntryDoesNotOfferConfirmedSampleDefaults",
+              "testMissingAndMalformedDoNotRouteToHomeOrSilentlyFillRepair",
+              "testRepairAndRelaunchUseCorrectedDetails",
+              "testCancellingAndSavingRestrictionHaveDifferentEffectsOnWeek",
+          ]
+          for name in expected:
+              assert any(name in p for p in debug), "Debug expected passing test not found: " + name
+          assert any("releaseNeverLoadsOrWritesDevelopmentRecord" in p for p in release), "Release isolation test not found or not passing"
+          print("Verified all nine named Debug UI tests and Release isolation test pass.")
+          PY
