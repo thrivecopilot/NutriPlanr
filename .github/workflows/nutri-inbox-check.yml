@@ -1,0 +1,41 @@
+name: NutriPlanr recipe inbox verification
+on:
+  push:
+    branches: [codex/28-recipe-inbox-native-check]
+permissions: {}
+jobs:
+  simulator:
+    if: github.repository == 'thrivecopilot/NutriPlanr' && github.event.repository.private == false
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Validate exact source and choose standard iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-checkout https://github.com/thrivecopilot/NutriPlanr.git inbox-source
+          cd inbox-source
+          git checkout --detach 9395d1045c5b511743b32a15a4815babb2c3b1aa
+          test "$(git rev-parse 'HEAD^{tree}')" = 7fb8fb72a0dd4cb0274e5b2bc69e9fd661aabb35
+          echo "SRC=$PWD" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/sims.json"
+          id=$(python3 -c 'import json,sys; print(next(x["udid"] for x in json.load(open(sys.argv[1]))["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-18-5"] if x["isAvailable"] and x["name"]=="iPhone 16"))' "$RUNNER_TEMP/sims.json")
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+      - name: Debug inbox unit tests and actual app tab review-edit-relaunch journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Debug" -parallel-testing-enabled NO -only-testing:nutriplanrTests/InstagramRecipeInboxTests -only-testing:nutriplanrUITests/RecipeInboxUITests -resultBundlePath "$RUNNER_TEMP/inbox.xcresult" CODE_SIGN_IDENTITY=- test
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/inbox.xcresult" --compact > "$RUNNER_TEMP/summary.json"
+          python3 -c 'import json,sys;s=json.load(open(sys.argv[1])); print(s);assert s["passedTests"]==11 and s["failedTests"]==0' "$RUNNER_TEMP/summary.json"
+      - name: Build Release with no synthetic provider data
+        shell: bash
+        run: |
+          cd "$SRC"
+          xcodebuild -project nutriplanr.xcodeproj -scheme nutriplanr -configuration Release -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$RUNNER_TEMP/Release" CODE_SIGN_IDENTITY=- build
