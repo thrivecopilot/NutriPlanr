@@ -171,11 +171,12 @@ private struct InboxReviewView: View {
 private struct InboxDraftEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: InstagramDraft
+    private let original: InstagramDraft
     @State private var confirmRemoval = false
     @State private var error: String?
     let onUpdate: (InstagramDraft?) throws -> Void
     init(original: InstagramDraft, onUpdate: @escaping (InstagramDraft?) throws -> Void) {
-        _draft = State(initialValue: original); self.onUpdate = onUpdate
+        _draft = State(initialValue: original); self.original = original; self.onUpdate = onUpdate
     }
     var body: some View {
         NavigationStack {
@@ -188,7 +189,21 @@ private struct InboxDraftEditor: View {
                 Section("Personal draft") {
                     TextField("Recipe name", text: $draft.title).accessibilityIdentifier("draftTitle")
                     TextField("Ingredients and amounts", text: $draft.ingredients, axis: .vertical).lineLimit(3...12)
+                        .accessibilityIdentifier("inboxDraftIngredients")
                     TextField("Your preparation notes", text: $draft.method, axis: .vertical).lineLimit(2...10)
+                }
+                Section {
+                    NavigationLink {
+                        ShoppingReviewView(recipe: original)
+                    } label: {
+                        Label("Review shopping list", systemImage: "cart")
+                    }
+                    .disabled(draft != original)
+                    .accessibilityIdentifier("recipeShoppingReview")
+                } footer: {
+                    Text(draft == original
+                         ? "Use one line per ingredient. Choose items and review actual purchase counts before sharing. Your saved draft and weekly plan will not change."
+                         : "Save your edits and reopen this recipe before reviewing its shopping list.")
                 }
                 Text("Check the ingredients against the original. No nutrient estimates, dietary claims or cart items are generated.")
                     .font(.footnote).foregroundStyle(.secondary)
