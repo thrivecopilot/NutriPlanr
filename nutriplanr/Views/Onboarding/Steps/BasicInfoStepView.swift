@@ -2,21 +2,45 @@ import SwiftUI
 
 struct BasicInfoStepView: View {
     @Binding var userProfile: UserProfile
-    @State private var feetString: String = "6"
-    @State private var inchesString: String = "0"
-    @State private var weightString: String = "180"
-    @State private var ageString: String = "30"
+    var reviewingHealthImport = false
+    var scrollingNavigation: OnboardingNavigationView? = nil
+    private enum MeasurementField: Hashable { case feet, inches, weight, age }
+    @FocusState private var focusedField: MeasurementField?
+
+    @State private var feetString = ""
+    @State private var inchesString = ""
+    @State private var weightString = ""
+    @State private var ageString = ""
+
+    private var genderSelection: Binding<Gender?> {
+        Binding(
+            get: { userProfile.hasGender ? userProfile.gender : nil },
+            set: { userProfile.selectGender($0) }
+        )
+    }
+
+    private var activitySelection: Binding<ActivityLevel?> {
+        Binding(
+            get: { userProfile.hasActivityLevel ? userProfile.activityLevel : nil },
+            set: { userProfile.selectActivityLevel($0) }
+        )
+    }
     
     var body: some View {
         ScrollView {
             VStack(spacing: Spacing.xl) {
+                if scrollingNavigation != nil {
+                    OnboardingProgressView(currentStep: .basicInfo)
+                }
                 // Header
                 VStack(spacing: Spacing.md) {
                     Text("Basic Information")
                         .font(AppTypography.headline())
                         .foregroundColor(AppColors.text)
                     
-                    Text("Help us understand your current situation to provide personalized recommendations")
+                    Text(reviewingHealthImport
+                         ? "Review any details imported from Apple Health, enter missing information, and select your activity level."
+                         : "Enter your information to provide personalized recommendations")
                         .font(AppTypography.body())
                         .foregroundColor(AppColors.textSecondary)
                         .multilineTextAlignment(.center)
@@ -32,6 +56,7 @@ struct BasicInfoStepView: View {
                         
                         HStack(spacing: Spacing.sm) {
                             TextField("Feet", text: $feetString)
+                                .focused($focusedField, equals: .feet)
                                 .keyboardType(.numberPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .frame(maxWidth: .infinity)
@@ -44,6 +69,7 @@ struct BasicInfoStepView: View {
                                 .foregroundColor(AppColors.textSecondary)
                             
                             TextField("Inches", text: $inchesString)
+                                .focused($focusedField, equals: .inches)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .frame(maxWidth: .infinity)
@@ -65,12 +91,12 @@ struct BasicInfoStepView: View {
                         
                         HStack {
                             TextField("Weight", text: $weightString)
+                                .focused($focusedField, equals: .weight)
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .onChange(of: weightString) { newValue in
-                                    if let weight = Double(newValue) {
-                                        userProfile.weight = weight
-                                    }
+                                    let weight = Double(newValue) ?? 0
+                                    userProfile.weight = UserProfile.isValidMeasurement(weight) ? weight : 0
                                 }
                             
                             Text("lbs")
@@ -86,12 +112,11 @@ struct BasicInfoStepView: View {
                             .foregroundColor(AppColors.text)
                         
                         TextField("Age", text: $ageString)
+                            .focused($focusedField, equals: .age)
                             .keyboardType(.numberPad)
                             .textFieldStyle(RoundedBorderTextFieldStyle())
                             .onChange(of: ageString) { newValue in
-                                if let age = Int(newValue) {
-                                    userProfile.age = age
-                                }
+                                userProfile.age = Int(newValue).flatMap { $0 > 0 ? $0 : nil } ?? 0
                             }
                     }
                     
@@ -101,9 +126,10 @@ struct BasicInfoStepView: View {
                             .font(AppTypography.body(.semibold))
                             .foregroundColor(AppColors.text)
                         
-                        Picker("Gender", selection: $userProfile.gender) {
+                        Picker("Gender", selection: genderSelection) {
+                            Text("Select").tag(nil as Gender?)
                             ForEach(Gender.allCases, id: \.self) { gender in
-                                Text(gender.displayName).tag(gender)
+                                Text(gender.displayName).tag(Optional(gender))
                             }
                         }
                         .pickerStyle(SegmentedPickerStyle())
@@ -116,14 +142,15 @@ struct BasicInfoStepView: View {
                             .foregroundColor(AppColors.text)
                         
                         Menu {
-                            Picker("Activity Level", selection: $userProfile.activityLevel) {
+                            Picker("Activity Level", selection: activitySelection) {
+                                Text("Select").tag(nil as ActivityLevel?)
                                 ForEach(ActivityLevel.allCases, id: \.self) { level in
-                                    Text(level.displayName).tag(level)
+                                    Text(level.displayName).tag(Optional(level))
                                 }
                             }
                         } label: {
                             HStack {
-                                Text(userProfile.activityLevel.displayName)
+                                Text(userProfile.hasActivityLevel ? userProfile.activityLevel.displayName : "Select activity level")
                                     .foregroundColor(AppColors.text)
                                 Spacer()
                                 Image(systemName: "chevron.down")
@@ -144,22 +171,48 @@ struct BasicInfoStepView: View {
                 if userProfile.hasBasicInfo {
                     BMIPreviewView(userProfile: userProfile)
                 }
+                if let scrollingNavigation { scrollingNavigation }
             }
+        }
+        .toolbar {
+            MeasurementKeyboardToolbar { focusedField = nil }
         }
         .onAppear {
             // Initialize with current values
-            let feet = Int(userProfile.height / 12)
-            let inches = Int(userProfile.height.truncatingRemainder(dividingBy: 12))
-            feetString = String(feet)
-            inchesString = String(inches)
-            weightString = String(Int(userProfile.weight))
-            ageString = String(userProfile.age)
+            if UserProfile.isValidMeasurement(userProfile.height) {
+                let feet = Int(userProfile.height / 12)
+                let inches = userProfile.height.truncatingRemainder(dividingBy: 12)
+                feetString = String(feet)
+                inchesString = String(inches)
+            }
+            if UserProfile.isValidMeasurement(userProfile.weight) {
+                weightString = String(userProfile.weight)
+            }
+            if userProfile.age > 0 {
+                ageString = String(userProfile.age)
+            }
         }
     }
     
     private func updateHeight() {
-        if let feet = Int(feetString), let inches = Double(inchesString) {
-            userProfile.height = Double(feet) * 12 + inches
+        guard let feet = Int(feetString), feet >= 0,
+              let inches = Double(inchesString), inches.isFinite, inches >= 0, inches < 12 else {
+            userProfile.height = 0
+            return
+        }
+        let height = Double(feet) * 12 + inches
+        userProfile.height = UserProfile.isValidMeasurement(height) ? height : 0
+    }
+}
+
+// Number pads have no Return key. Let the user finish editing before scrolling to Next.
+struct MeasurementKeyboardToolbar: ToolbarContent {
+    let done: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done", action: done)
+                .accessibilityIdentifier("onboarding.dismissNumberPad")
         }
     }
 }
