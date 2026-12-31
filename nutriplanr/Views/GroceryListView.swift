@@ -11,6 +11,14 @@ struct GroceryListView: View {
                 Text("Sample quantities for the saved week. These weights are what the recipes use, not what to buy. No prices or budget estimate are available.")
             }
             if let rows = try? WeeklyGroceryList.rows(for: week, catalog: catalog) {
+                Section {
+                    NavigationLink {
+                        ShoppingReviewView(rows: rows)
+                    } label: {
+                        Label("Review shopping list", systemImage: "cart")
+                    }
+                    .accessibilityIdentifier("reviewShoppingList")
+                }
                 Section("Recipe preparation amounts") {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: Spacing.xs) {
