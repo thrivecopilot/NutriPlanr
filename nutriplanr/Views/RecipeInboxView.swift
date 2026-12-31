@@ -208,7 +208,6 @@ private struct InboxDraftEditor: View {
                 Text("Check the ingredients against the original. No nutrient estimates, dietary claims or cart items are generated.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Remove draft", role: .destructive) { confirmRemoval = true }
-                if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Recipe draft")
             .toolbar {
@@ -219,6 +218,9 @@ private struct InboxDraftEditor: View {
             .confirmationDialog("Remove this draft from this profile?", isPresented: $confirmRemoval) {
                 Button("Remove draft", role: .destructive) { commit(nil) }
             }
+            .alert("Recipe draft", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK") { error = nil }
+            } message: { Text(error ?? "") }
         }
     }
     private func commit(_ draft: InstagramDraft?) {

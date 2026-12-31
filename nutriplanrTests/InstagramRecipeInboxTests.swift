@@ -103,6 +103,47 @@ final class InstagramRecipeInboxTests: XCTestCase {
         XCTAssertThrowsError(try a.edit(selected, to: nil))
         try a.edit(saved, to: nil); XCTAssertTrue(try a.load().isEmpty)
     }
+    func testEditedTextErrorsIdentifyFieldsAndPreserveOriginalAtUTF8ByteLimits() throws {
+        let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let store = InstagramDraftStore(directory: root, profileID: UUID())
+        let original = try XCTUnwrap(InstagramRecipeImport.copied(link).first?.entries.first)
+        try store.add([original])
+        let file = root.appendingPathComponent(store.profileID.uuidString + ".json")
+        let originalBytes = try Data(contentsOf: file)
+
+        let invalid: [(WritableKeyPath<InstagramDraft, String>, String, InstagramInboxError, String)] = [
+            (\.title, String(repeating: "a", count: 301), .nameTooLong, "Recipe name"),
+            (\.title, String(repeating: "🍎", count: 76), .nameTooLong, "Recipe name"),
+            (\.ingredients, String(repeating: "é", count: 3001), .ingredientsTooLong, "Ingredients and amounts"),
+            (\.method, String(repeating: "🍎", count: 1501), .notesTooLong, "Preparation notes")
+        ]
+        for (field, value, expected, fieldName) in invalid {
+            var proposed = original
+            proposed[keyPath: field] = value
+            XCTAssertFalse(proposed.valid)
+            XCTAssertThrowsError(try store.edit(original, to: proposed)) { error in
+                XCTAssertEqual(error as? InstagramInboxError, expected)
+                XCTAssertTrue(error.localizedDescription.contains(fieldName))
+                XCTAssertTrue(error.localizedDescription.contains("UTF-8 bytes"))
+                XCTAssertFalse(error.localizedDescription.contains("remove drafts"))
+            }
+            XCTAssertEqual(try store.load(), [original])
+            XCTAssertEqual(try Data(contentsOf: file), originalBytes)
+        }
+
+        var corrected = original
+        corrected.title = String(repeating: "🍎", count: 75)
+        corrected.ingredients = String(repeating: "é", count: 3000)
+        corrected.method = String(repeating: "🍎", count: 1500)
+        XCTAssertEqual(corrected.title.utf8.count, 300)
+        XCTAssertEqual(corrected.ingredients.utf8.count, 6000)
+        XCTAssertEqual(corrected.method.utf8.count, 6000)
+        XCTAssertTrue(corrected.valid)
+        try store.edit(original, to: corrected)
+        XCTAssertEqual(try store.load(), [corrected])
+    }
+
     func testCorruptStoreIsNotOverwrittenAndWrongOwnerIsNotLoaded() throws {
         let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: root) }
