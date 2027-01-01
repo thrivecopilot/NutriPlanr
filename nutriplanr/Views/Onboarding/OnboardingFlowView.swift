@@ -32,13 +32,21 @@ struct OnboardingFlowView: View {
         verticalSizeClass == .compact && currentStep == .basicInfo
     }
 
+    private var canContinue: Bool {
+        switch currentStep {
+        case .basicInfo: return userProfile.hasBasicInfo
+        case .goals: return userProfile.canContinueGoals
+        default: return true
+        }
+    }
+
     private var navigation: OnboardingNavigationView {
         OnboardingNavigationView(
             currentStep: $currentStep,
             onNext: nextStep,
             onPrevious: previousStep,
             onComplete: completeOnboarding,
-            canProceed: currentStep != .basicInfo || userProfile.hasBasicInfo
+            canProceed: canContinue
         )
     }
 
@@ -80,7 +88,7 @@ struct OnboardingFlowView: View {
     
     private func nextStep() {
         // The Health Data step's footer is an explicit manual-entry path.
-        guard currentStep != .basicInfo || userProfile.hasBasicInfo else { return }
+        guard canContinue else { return }
         withAnimation(.easeInOut(duration: 0.3)) {
             if let next = currentStep.next {
                 currentStep = next

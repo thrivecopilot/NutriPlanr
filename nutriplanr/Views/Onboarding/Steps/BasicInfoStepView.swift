@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BasicInfoStepView: View {
     @Binding var userProfile: UserProfile
+    @Environment(\.locale) private var locale
     var reviewingHealthImport = false
     var scrollingNavigation: OnboardingNavigationView? = nil
     private enum MeasurementField: Hashable { case feet, inches, weight, age }
@@ -95,8 +96,7 @@ struct BasicInfoStepView: View {
                                 .keyboardType(.decimalPad)
                                 .textFieldStyle(RoundedBorderTextFieldStyle())
                                 .onChange(of: weightString) { newValue in
-                                    let weight = Double(newValue) ?? 0
-                                    userProfile.weight = UserProfile.isValidMeasurement(weight) ? weight : 0
+                                    userProfile.enterWeight(newValue, locale: locale)
                                 }
                             
                             Text("lbs")
@@ -116,7 +116,7 @@ struct BasicInfoStepView: View {
                             .keyboardType(.numberPad)
                             .textFieldStyle(RoundedBorderTextFieldStyle())
                             .onChange(of: ageString) { newValue in
-                                userProfile.age = Int(newValue).flatMap { $0 > 0 ? $0 : nil } ?? 0
+                                userProfile.age = UserProfile.entryInteger(newValue).flatMap { $0 > 0 ? $0 : nil } ?? 0
                             }
                     }
                     
@@ -183,10 +183,10 @@ struct BasicInfoStepView: View {
                 let feet = Int(userProfile.height / 12)
                 let inches = userProfile.height.truncatingRemainder(dividingBy: 12)
                 feetString = String(feet)
-                inchesString = String(inches)
+                inchesString = UserProfile.measurementText(inches, locale: locale)
             }
             if UserProfile.isValidMeasurement(userProfile.weight) {
-                weightString = String(userProfile.weight)
+                weightString = UserProfile.measurementText(userProfile.weight, locale: locale)
             }
             if userProfile.age > 0 {
                 ageString = String(userProfile.age)
@@ -195,13 +195,7 @@ struct BasicInfoStepView: View {
     }
     
     private func updateHeight() {
-        guard let feet = Int(feetString), feet >= 0,
-              let inches = Double(inchesString), inches.isFinite, inches >= 0, inches < 12 else {
-            userProfile.height = 0
-            return
-        }
-        let height = Double(feet) * 12 + inches
-        userProfile.height = UserProfile.isValidMeasurement(height) ? height : 0
+        userProfile.enterHeight(feet: feetString, inches: inchesString, locale: locale)
     }
 }
 
@@ -218,6 +212,7 @@ struct MeasurementKeyboardToolbar: ToolbarContent {
 }
 
 struct BMIPreviewView: View {
+    @Environment(\.locale) private var locale
     let userProfile: UserProfile
     
     private var bmi: Double {
@@ -244,16 +239,6 @@ struct BMIPreviewView: View {
         }
     }
     
-    private var heightDisplay: String {
-        let feet = Int(userProfile.height / 12)
-        let inches = Int(userProfile.height.truncatingRemainder(dividingBy: 12))
-        return "\(feet)'\(inches)\""
-    }
-    
-    private var weightDisplay: String {
-        return "\(Int(userProfile.weight)) lbs"
-    }
-    
     var body: some View {
         VStack(spacing: Spacing.md) {
             Text("Your BMI")
@@ -272,8 +257,8 @@ struct BMIPreviewView: View {
                 }
                 
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text("Height: \(heightDisplay)")
-                    Text("Weight: \(weightDisplay)")
+                    Text("Height: \(userProfile.summaryHeight(locale: locale))")
+                    Text("Weight: \(userProfile.summaryWeight(locale: locale))")
                     Text("Age: \(userProfile.age) years")
                 }
                 .font(AppTypography.caption())
