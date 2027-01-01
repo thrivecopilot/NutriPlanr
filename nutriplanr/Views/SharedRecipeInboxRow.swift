@@ -103,16 +103,11 @@ struct SharedRecipeInboxRow: View {
                     }
                 }.id(profileID)
             } else {
-            SharedRecipeReview(receipt: receipt, store: store) { save in
-                try queue().finish(receipt) {
-                    if save {
-                        let selected = try InstagramRecipeImport.copied(receipt.source.absoluteString)[0].entries
-                        // Re-read exactly at commit. A manual rename, ingredient list or
-                        // method from another window is never replaced by this link.
-                        if !(try store.load()).contains(where: { $0.id == receipt.source.lastPathComponent }) {
-                            try store.add(selected)
-                        }
-                    }
+            SharedRecipeReview(receipt: receipt, store: store) { save, reviewed in
+                if save {
+                    try queue().finishInstagramReview(receipt, in: store, reviewed: reviewed)
+                } else {
+                    try queue().finish(receipt)
                 }
                 refreshDrafts()
                 reload()
@@ -130,7 +125,7 @@ struct SharedRecipeInboxRow: View {
 private struct SharedRecipeReview: View {
     let receipt: PendingRecipeLink
     let store: InstagramDraftStore
-    let finish: (Bool) throws -> Void
+    let finish: (Bool, InstagramDraft?) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var existing: InstagramDraft?
     @State private var readable = false
@@ -144,7 +139,7 @@ private struct SharedRecipeReview: View {
                     Text("This link is waiting on this device. No caption, video or ingredients were imported.")
                 }
                 Section("Destination: current profile") {
-                    if let existing {
+                    if readable, let existing {
                         Text("Already saved as “\(existing.displayName)”. Your edits will stay unchanged.")
                     } else if readable {
                         Text("Save a link-only recipe draft to this profile. You can add ingredients later.")
@@ -171,11 +166,15 @@ private struct SharedRecipeReview: View {
         do {
             existing = try store.load().first { $0.id == receipt.source.lastPathComponent }
             readable = true; warning = nil
-        } catch { readable = false; warning = error.localizedDescription }
+        } catch { existing = nil; readable = false; warning = error.localizedDescription }
     }
     private func complete(_ save: Bool) {
-        do { try finish(save); dismiss() }
-        catch { warning = error.localizedDescription }
+        guard !save || readable else { return }
+        do { try finish(save, existing); dismiss() }
+        catch {
+            if (error as? InstagramSharedReviewError) == .draftChanged { readable = false }
+            warning = error.localizedDescription
+        }
     }
 }
 #endif
