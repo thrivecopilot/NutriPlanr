@@ -46,9 +46,12 @@ struct NutritionView: View {
                     case .unreadable:
                         message("Saved week could not be opened", "Generate again to replace it, if your profile and catalog are available.")
                         generateButton
-                    case .ready(let week):
+                    case .storageUnavailable:
+                        message("Could not update saved week", "Your original week is kept. Try opening it again.")
+                        Button("Try again") { revision += 1 }
+                    case .ready(let saved):
                         if let catalog {
-                            weekContent(week, catalog: catalog)
+                            weekContent(saved, catalog: catalog)
                         }
                         generateButton
                     }
@@ -65,8 +68,8 @@ struct NutritionView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: PlannerRoute.self) { _ in
                 #if DEBUG
-                if case .ready(let week) = state, let catalog {
-                    GroceryListView(week: week, catalog: catalog)
+                if case .ready(let saved) = state, let catalog {
+                    GroceryListView(week: saved.week, catalog: catalog)
                 } else {
                     Text("The grocery list requires a current saved week.").padding()
                 }
@@ -78,7 +81,7 @@ struct NutritionView: View {
             .sheet(item: $editing, onDismiss: { revision += 1 }) { draft in
                 if let catalog, let profile = appStateManager.user, profile.id == draft.snapshot.owner,
                    profile.dietaryRestrictions == draft.snapshot.restrictions,
-                   case let .ready(saved) = state, saved == draft.snapshot.week {
+                   case let .ready(saved) = state, saved.week == draft.snapshot.week, saved.generation == draft.snapshot.generation {
                     MealEditSheet(draft: draft, recipes: WeeklyPlanner.eligibleRecipes(
                         in: catalog, restrictions: profile.dietaryRestrictions).filter { $0.calories > 0 }) { recipeID, portions in
                         try store.editAndSave(expected: draft.snapshot, day: draft.day,
@@ -101,7 +104,7 @@ struct NutritionView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 if let profile = store.confirmedSavedProfile(current: current, completed: completed) {
-                    Text("Age: \(profile.age). Height: \(profile.height.formatted()) in. Weight: \(profile.weight.formatted()) lb. Activity: \(profile.activityLevel.displayName). Goal: \(profile.primaryGoal.displayName). Restrictions: \(profile.dietaryRestrictions.isEmpty ? "None selected" : profile.dietaryRestrictions.map(\.displayName).sorted().joined(separator: ", ")). Included meals: \(MealTiming.Slot.allCases.filter(profile.mealTiming.isIncluded).map { $0.rawValue.capitalized }.joined(separator: ", ")). Generating replaces any saved week, including your meal edits. Sample data is not dietary advice.")
+                    Text("Age: \(profile.age). Height: \(profile.height.formatted()) in. Weight: \(profile.weight.formatted()) lb. Activity: \(profile.activityLevel.displayName). Goal: \(profile.primaryGoal.displayName). Restrictions: \(profile.dietaryRestrictions.isEmpty ? "None selected" : profile.dietaryRestrictions.map(\.displayName).sorted().joined(separator: ", ")). Included meals: \(MealTiming.Slot.allCases.filter(profile.mealTiming.isIncluded).map { $0.rawValue.capitalized }.joined(separator: ", ")). Generating replaces any saved week, including your meal edits and confirmations. Sample data is not dietary advice.")
                 } else {
                     Text("Complete and save your profile first.")
                 }
@@ -155,10 +158,15 @@ struct NutritionView: View {
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).plannerCard()
     }
 
-    private func weekContent(_ week: WeeklyPlanner.Week, catalog: RecipeCatalog) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private func weekContent(_ saved: WeeklyPlanStore.Snapshot, catalog: RecipeCatalog) -> some View {
+        let week = saved.week
+        return VStack(alignment: .leading, spacing: 16) {
             Text("Your saved seven-day sample").font(.subheadline).foregroundStyle(PlannerStyle.muted)
                 .accessibilityIdentifier("weeklyPlanSaved")
+            Text("Self-reported: \(saved.marks.count) of \(saved.plannedCount) planned meals confirmed")
+                .font(.subheadline.bold()).accessibilityIdentifier("weeklyConfirmationCount")
+            Text("Unconfirmed meals are unknown. Nutrition totals show the plan, not what you ate.")
+                .font(.footnote).foregroundStyle(PlannerStyle.muted)
             daySelector(week.days)
             if let day = week.days.first(where: { $0.number == dayNumber }) {
                 dayTotals(day)
@@ -180,9 +188,9 @@ struct NutritionView: View {
                                     .accessibilityElement(children: .combine)
                                     .accessibilityIdentifier("meal-\(day.number)-\(meal.slot.rawValue)")
                                     #if DEBUG
-                                    if let profile = appStateManager.user {
+                                    if appStateManager.user != nil {
                                         Button {
-                                            editing = MealEditContext(snapshot: .init(profile: profile, week: week),
+                                            editing = MealEditContext(snapshot: saved,
                                                                        day: day.number, meal: meal)
                                         } label: {
                                             Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(PlannerStyle.accent)
@@ -193,6 +201,9 @@ struct NutritionView: View {
                                     }
                                     #endif
                                 }.padding(.horizontal, 14).padding(.vertical, 8)
+                                #if DEBUG
+                                confirmationButton(saved, day: day.number, meal: meal, catalog: catalog)
+                                #endif
                             }
                         }
                     }.plannerCard()
@@ -202,6 +213,28 @@ struct NutritionView: View {
                 .font(.footnote).foregroundStyle(PlannerStyle.muted)
         }
     }
+
+    #if DEBUG
+    private func confirmationButton(_ saved: WeeklyPlanStore.Snapshot, day: Int,
+                                    meal: WeeklyPlanner.Meal, catalog: RecipeCatalog) -> some View {
+        let isConfirmed = saved.marks.contains(.init(day: day, meal: meal))
+        return Button {
+            do {
+                try appStateManager.weeklyPlanStore.setConfirmation(!isConfirmed, expected: saved,
+                    day: day, meal: meal, current: appStateManager.user,
+                    completed: appStateManager.isOnboardingComplete, catalog: catalog)
+                errorMessage = nil
+            } catch { errorMessage = error.localizedDescription }
+            revision += 1
+        } label: {
+            Label(isConfirmed ? "Undo confirmation" : "Confirm I followed this meal",
+                  systemImage: isConfirmed ? "checkmark.circle.fill" : "circle")
+                .font(.subheadline).frame(minHeight: 44)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+        .accessibilityLabel("\(isConfirmed ? "Undo confirmation for" : "Confirm") day \(day) \(meal.slot.rawValue)")
+        .accessibilityIdentifier("confirmMeal-\(day)-\(meal.slot.rawValue)")
+    }
+    #endif
 
     // Keep the same single-row appearance when it fits. At narrow widths or
     // accessibility text sizes, wrap into the existing vertical scroll instead
@@ -281,7 +314,7 @@ struct NutritionView: View {
 #if DEBUG
 private struct MealEditContext: Identifiable {
     let id = UUID()
-    let snapshot: WeeklyPlanStore.EditSnapshot
+    let snapshot: WeeklyPlanStore.Snapshot
     let day: Int
     let meal: WeeklyPlanner.Meal
 }

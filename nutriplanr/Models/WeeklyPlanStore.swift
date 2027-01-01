@@ -5,7 +5,13 @@ import Foundation
 struct WeeklyPlanStore {
     enum State: Equatable {
         case catalogUnavailable, profileRequired, empty, changedPreferences, unreadable
-        case ready(WeeklyPlanner.Week)
+        case storageUnavailable
+        case ready(Snapshot)
+
+        var snapshot: Snapshot? {
+            if case .ready(let value) = self { return value }
+            return nil
+        }
     }
 
     enum SaveError: LocalizedError, Equatable {
@@ -22,13 +28,42 @@ struct WeeklyPlanStore {
         }
     }
 
+    struct Mark: Codable, Hashable {
+        let day: Int
+        let slot: WeeklyPlanner.Slot
+        let recipeID: UUID
+        let portions: Double
+
+        init(day: Int, meal: WeeklyPlanner.Meal) {
+            self.day = day; slot = meal.slot; recipeID = meal.recipeID; portions = meal.portions
+        }
+    }
+
+    struct Snapshot: Equatable {
+        let owner: UUID
+        let restrictions: Set<DietaryRestriction>
+        let week: WeeklyPlanner.Week
+        let slots: Set<WeeklyPlanner.Slot>
+        let generation: UUID
+        let marks: Set<Mark>
+        var plannedCount: Int { week.days.reduce(0) { $0 + $1.meals.count } }
+    }
+
+    private struct Tracking: Codable {
+        let generation: UUID
+        var marks: Set<Mark>
+    }
+
     private struct Record: Codable {
         let profileID: UUID
         let restrictions: Set<DietaryRestriction>
         let slots: Set<WeeklyPlanner.Slot>
-        let week: WeeklyPlanner.Week
+        var week: WeeklyPlanner.Week
+        var tracking: Tracking? // Absent in the original saved-week format.
     }
 
+    // Stores from different views share the same read / validate / write boundary.
+    private static let mutationLock = NSLock()
     private let defaults: UserDefaults
     private let key = "weeklyPlan.development.v1"
 
@@ -65,72 +100,101 @@ struct WeeklyPlanStore {
 
     func load(current: User?, completed: Bool, catalog: RecipeCatalog?) -> State {
         #if DEBUG
+        Self.mutationLock.lock(); defer { Self.mutationLock.unlock() }
+        return loadLocked(current: current, completed: completed, catalog: catalog)
+        #else
+        return .catalogUnavailable
+        #endif
+    }
+
+    #if DEBUG
+    private func loadLocked(current: User?, completed: Bool, catalog: RecipeCatalog?) -> State {
         guard let catalog, !catalog.recipes.isEmpty else { return .catalogUnavailable }
         guard let profile = confirmedSavedProfile(current: current, completed: completed) else { return .profileRequired }
         guard let data = defaults.data(forKey: key) else { return .empty }
-        guard let record = try? JSONDecoder().decode(Record.self, from: data) else { return .unreadable }
+        guard var record = try? JSONDecoder().decode(Record.self, from: data) else { return .unreadable }
         // Never expose another profile's saved meals.
         guard record.profileID == profile.id else { return .empty }
         let request = WeeklyPlanner.Request(confirmedProfile: profile)
         guard record.restrictions == request.restrictions, record.slots == request.slots,
               record.week.targets == request.targets else { return .changedPreferences }
         guard WeeklyPlanner.isValid(record.week, for: request, catalog: catalog) else { return .changedPreferences }
-        return .ready(record.week)
-        #else
-        // Even if a Debug build's defaults survived installation, Release cannot load them.
-        return .catalogUnavailable
-        #endif
+        let tracking = record.tracking ?? Tracking(generation: UUID(), marks: [])
+        let valid = Set(record.week.days.flatMap { day in day.meals.map { Mark(day: day.number, meal: $0) } })
+        guard tracking.marks.isSubset(of: valid) else { return .unreadable }
+        if record.tracking == nil {
+            record.tracking = tracking
+            do { try persist(record) } catch { return .storageUnavailable }
+        }
+        return .ready(Snapshot(owner: profile.id, restrictions: record.restrictions, week: record.week,
+                               slots: record.slots, generation: tracking.generation, marks: tracking.marks))
     }
+    #endif
 
     @discardableResult
     func generateAndSave(current: User?, completed: Bool, catalog: RecipeCatalog?) throws -> WeeklyPlanner.Week {
         #if DEBUG
+        Self.mutationLock.lock(); defer { Self.mutationLock.unlock() }
         guard let profile = confirmedSavedProfile(current: current, completed: completed) else { throw SaveError.profileRequired }
         guard let catalog, !catalog.recipes.isEmpty else { throw SaveError.catalogUnavailable }
         let request = WeeklyPlanner.Request(confirmedProfile: profile)
         let week = try WeeklyPlanner.generate(request, catalog: catalog)
-        return try persist(week, for: request, owner: profile.id)
+        try persist(Record(profileID: profile.id, restrictions: request.restrictions, slots: request.slots,
+                           week: week, tracking: Tracking(generation: UUID(), marks: [])))
+        return week
         #else
         throw SaveError.catalogUnavailable
         #endif
     }
 
     #if DEBUG
-    struct EditSnapshot {
-        let owner: UUID
-        let restrictions: Set<DietaryRestriction>
-        let week: WeeklyPlanner.Week
-
-        init(profile: User, week: WeeklyPlanner.Week) {
-            owner = profile.id
-            restrictions = profile.dietaryRestrictions
-            self.week = week
-        }
-    }
-
-    /// Snapshot and owner are captured when the sheet opens. A stale editor must not overwrite
-    /// a newer save, even if a different profile happens to generate exactly the same week.
-    @discardableResult
-    func editAndSave(expected: EditSnapshot, day: Int, meal: WeeklyPlanner.Meal,
-                     current: User?, completed: Bool, catalog: RecipeCatalog?) throws -> WeeklyPlanner.Week {
-        guard let profile = confirmedSavedProfile(current: current, completed: completed), profile.id == expected.owner,
-              profile.dietaryRestrictions == expected.restrictions
-        else { throw SaveError.staleEdit }
+    /// Check ownership, current planner inputs and generation even if the two weeks have identical meals.
+    /// Keep newer confirmations made while the caller's editor was open.
+    private func currentRecord(expected: Snapshot, current: User?, completed: Bool,
+                               catalog: RecipeCatalog?) throws -> Record {
         guard let catalog else { throw SaveError.catalogUnavailable }
-        guard case let .ready(saved) = load(current: current, completed: completed, catalog: catalog),
-              saved == expected.week else { throw SaveError.staleEdit }
-        let request = WeeklyPlanner.Request(confirmedProfile: profile)
-        guard let edited = WeeklyPlanner.replacing(meal, on: day, in: saved, for: request, catalog: catalog)
-        else { throw SaveError.invalidMeal }
-        // Do not commit an edit that makes the derived ingredient quantities unrepresentable.
-        _ = try WeeklyGroceryList.rows(for: edited, catalog: catalog)
-        return try persist(edited, for: request, owner: profile.id)
+        guard let saved = loadLocked(current: current, completed: completed, catalog: catalog).snapshot,
+              saved.owner == expected.owner, saved.generation == expected.generation,
+              saved.restrictions == expected.restrictions, saved.week == expected.week
+        else { throw SaveError.staleEdit }
+        return Record(profileID: saved.owner, restrictions: saved.restrictions,
+                      slots: saved.slots, week: saved.week,
+                      tracking: Tracking(generation: saved.generation, marks: saved.marks))
     }
 
-    private func persist(_ week: WeeklyPlanner.Week, for request: WeeklyPlanner.Request,
-                         owner: UUID) throws -> WeeklyPlanner.Week {
-        let record = Record(profileID: owner, restrictions: request.restrictions,
-                            slots: request.slots, week: week)
+    func setConfirmation(_ confirmed: Bool, expected: Snapshot, day: Int, meal: WeeklyPlanner.Meal,
+                         current: User?, completed: Bool, catalog: RecipeCatalog?) throws {
+        Self.mutationLock.lock(); defer { Self.mutationLock.unlock() }
+        var record = try currentRecord(expected: expected, current: current, completed: completed, catalog: catalog)
+        guard record.week.days.first(where: { $0.number == day })?.meals.contains(meal) == true
+        else { throw SaveError.invalidMeal }
+        let mark = Mark(day: day, meal: meal)
+        guard var tracking = record.tracking, tracking.marks.contains(mark) != confirmed else { return }
+        if confirmed { tracking.marks.insert(mark) } else { tracking.marks.remove(mark) }
+        record.tracking = tracking
+        try persist(record)
+    }
+
+    @discardableResult
+    func editAndSave(expected: Snapshot, day: Int, meal: WeeklyPlanner.Meal,
+                     current: User?, completed: Bool, catalog: RecipeCatalog?) throws -> WeeklyPlanner.Week {
+        Self.mutationLock.lock(); defer { Self.mutationLock.unlock() }
+        var record = try currentRecord(expected: expected, current: current, completed: completed, catalog: catalog)
+        guard let profile = current, let catalog else { throw SaveError.staleEdit }
+        let request = WeeklyPlanner.Request(confirmedProfile: profile)
+        guard let edited = WeeklyPlanner.replacing(meal, on: day, in: record.week, for: request, catalog: catalog)
+        else { throw SaveError.invalidMeal }
+        _ = try WeeklyGroceryList.rows(for: edited, catalog: catalog)
+        if let prior = record.week.days.first(where: { $0.number == day })?.meals.first(where: { $0.slot == meal.slot }),
+           prior != meal {
+            record.tracking?.marks.remove(Mark(day: day, meal: prior))
+        }
+        record.week = edited
+        try persist(record)
+        return edited
+    }
+
+    private func persist(_ record: Record) throws {
         // Encode before replacing the saved week. Failed planning or encoding changes nothing.
         let data = try JSONEncoder().encode(record)
         let prior = defaults.data(forKey: key)
@@ -145,7 +209,6 @@ struct WeeklyPlanStore {
             }
             throw SaveError.storageUnavailable
         }
-        return week
     }
     #endif
 }

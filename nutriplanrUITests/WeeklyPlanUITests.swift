@@ -3,6 +3,33 @@ import XCTest
 
 final class WeeklyPlanUITests: XCTestCase {
     @MainActor
+    func testSelfReportedMealCountPersistsAndCanBeUndone() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset"]
+        app.launch()
+        app.buttons["dashboardMealPlan"].tap()
+        app.buttons["weeklyPlanGenerate"].tap()
+        app.alerts["Review saved profile"].buttons["Generate sample week"].tap()
+        let summary = app.staticTexts["weeklyConfirmationCount"], confirm = app.buttons["confirmMeal-1-breakfast"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        let original = summary.label
+        XCTAssertTrue(original.hasPrefix("Self-reported: 0 of "))
+        if !confirm.isHittable { app.swipeUp() }
+        confirm.tap()
+        XCTAssertEqual(summary.label, original.replacingOccurrences(of: "Self-reported: 0", with: "Self-reported: 1"))
+        app.terminate()
+        app.launchArguments = ["-weeklyPlanUITest"]
+        app.launch()
+        app.tabBars.buttons["Plan"].tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertTrue(summary.label.hasPrefix("Self-reported: 1 of "))
+        XCTAssertTrue(confirm.label.contains("Undo"))
+        if !confirm.isHittable { app.swipeUp() }
+        confirm.tap()
+        XCTAssertEqual(summary.label, original)
+    }
+
+    @MainActor
     func testSwapToAnotherEligibleRecipe() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-weeklyPlanUITest", "-weeklyPlanUITestReset", "-weeklyPlanUITestUnrestricted"]
