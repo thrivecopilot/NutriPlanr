@@ -40,6 +40,11 @@ struct SharedRecipeInboxRow: View {
                     Label("Share synthetic web recipe", systemImage: "square.and.arrow.up")
                 }.accessibilityIdentifier("syntheticWebShareHost")
             }
+            if ProcessInfo.processInfo.arguments.contains("-syntheticRecipeBareURLHost") {
+                ShareLink(item: URL(string: "https://www.instagram.com/p/SyntheticBareURL/")!) {
+                    Label("Share synthetic plain URL", systemImage: "square.and.arrow.up")
+                }.accessibilityIdentifier("syntheticRecipeBareURLHost")
+            }
             if ProcessInfo.processInfo.arguments.contains("-syntheticRecipeShareTextHost") {
                 ShareLink(item: "https://www.instagram.com/p/SyntheticTextCancel/",
                           preview: SharePreview("Synthetic recipe text", image: Image(systemName: "text.alignleft"))) {

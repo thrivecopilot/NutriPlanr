@@ -72,20 +72,30 @@ final class ShareViewController: UIViewController {
         let token = UUID(); requestID = token
         // Treat actual media, text with multiple links and shortened URLs as unsupported.
         // A late provider callback after timeout/cancel cannot re-enable Save.
-        provider.loadItem(forTypeIdentifier: isURL ? UTType.url.identifier : UTType.plainText.identifier, options: nil) {
-            [weak self] item, error in
-            let value: String?
-            if error != nil { value = nil }
-            else if let url = item as? URL { value = url.absoluteString }
-            else if let raw = item as? String { value = raw }
-            else if let data = item as? Data, data.count <= 2048 { value = String(data: data, encoding: .utf8) }
-            else { value = nil }
+        let receive: (String?) -> Void = { [weak self] value in
             let result = value.flatMap(SharedRecipeLink.canonical)
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.finished, self.requestID == token else { return }
                 self.requestID = UUID()
                 guard let result else { self.unsupported(); return }
                 self.show(result)
+            }
+        }
+        // Some hosts supply Foundation's encoded public.url data rather than
+        // an NSURL or plain UTF-8. Ask NSItemProvider for its *typed* URL; never
+        // deserialize an arbitrary object graph or follow a file/redirect.
+        if isURL && provider.canLoadObject(ofClass: NSURL.self) {
+            _ = provider.loadObject(ofClass: NSURL.self) { value, error in
+                receive(error == nil ? (value as? URL)?.absoluteString : nil)
+            }
+        } else {
+            provider.loadItem(forTypeIdentifier: isURL ? UTType.url.identifier : UTType.plainText.identifier, options: nil) {
+                item, error in
+                if error != nil { receive(nil) }
+                else if let url = item as? URL { receive(url.absoluteString) }
+                else if let raw = item as? String { receive(raw) }
+                else if let data = item as? Data, data.count <= 2048 { receive(String(data: data, encoding: .utf8)) }
+                else { receive(nil) }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
