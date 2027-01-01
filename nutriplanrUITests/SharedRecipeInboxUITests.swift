@@ -29,12 +29,23 @@ final class SharedRecipeInboxUITests: XCTestCase {
     /// synthetic URL. This is not a claim about Instagram's actual share payload.
     @MainActor
     func testSystemShareQueuesSyntheticURLForExplicitHostReview() throws {
+        try systemShare(cancelText: false)
+    }
+
+    @MainActor
+    func testSystemShareAcceptsSingleTextLinkAndCancelWritesNothing() throws {
+        try systemShare(cancelText: true)
+    }
+
+    @MainActor
+    private func systemShare(cancelText: Bool) throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-profileRepairUITest", "-profileSeed", "valid", "-syntheticRecipeShareHost"]
+        let route = cancelText ? "syntheticRecipeShareTextHost" : "syntheticRecipeShareHost"
+        app.launchArguments = ["-profileRepairUITest", "-profileSeed", "valid", "-"+route]
         app.launch()
         let recipes = app.tabBars.buttons["Recipes"]
         XCTAssertTrue(recipes.waitForExistence(timeout: 8)); recipes.tap()
-        app.buttons["syntheticRecipeShareHost"].tap()
+        app.buttons[route].tap()
         let sheet = app.descendants(matching: .any)
         func visible(_ label: String) -> XCUIElement {
             sheet.matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d OR elementType == %d)", label, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.staticText.rawValue)).firstMatch
@@ -45,9 +56,21 @@ final class SharedRecipeInboxUITests: XCTestCase {
             XCTAssertTrue(more.waitForExistence(timeout: 4)); more.tap()
             destination = visible("NutriPlanr")
         }
-        XCTAssertTrue(destination.waitForExistence(timeout: 8)); destination.tap()
+        XCTAssertTrue(destination.waitForExistence(timeout: 8), app.debugDescription); destination.tap()
         let confirm = app.buttons["Queue for review"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 8)); confirm.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: confirm)], timeout: 5), .completed)
+        if cancelText {
+            app.buttons["Cancel"].tap()
+            app.terminate(); app.launchArguments = ["-profileRepairUITest"]; app.launch()
+            XCTAssertTrue(recipes.waitForExistence(timeout: 8)); recipes.tap()
+            XCTAssertTrue(app.textFields["inboxURL"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["pendingShare-SyntheticTextCancel"].exists)
+            XCTAssertFalse(app.buttons["inboxDraft-SyntheticTextCancel"].exists)
+            return
+        }
+        confirm.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5)); app.buttons["Done"].tap()
         let pending = app.buttons["pendingShare-SyntheticSystemShare"]
         // A share sheet presented by NutriPlanr itself may not change scenePhase.

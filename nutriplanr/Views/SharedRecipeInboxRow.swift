@@ -28,9 +28,16 @@ struct SharedRecipeInboxRow: View {
         VStack(alignment: .leading, spacing: 8) {
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-syntheticRecipeShareHost") {
-                ShareLink(item: URL(string: "https://www.instagram.com/reel/SyntheticSystemShare/")!) {
+                ShareLink(item: URL(string: "https://www.instagram.com/reel/SyntheticSystemShare/")!,
+                          preview: SharePreview("Synthetic recipe", image: Image(systemName: "fork.knife"))) {
                     Label("Share synthetic recipe link", systemImage: "square.and.arrow.up")
                 }.accessibilityIdentifier("syntheticRecipeShareHost")
+            }
+            if ProcessInfo.processInfo.arguments.contains("-syntheticRecipeShareTextHost") {
+                ShareLink(item: "https://www.instagram.com/p/SyntheticTextCancel/",
+                          preview: SharePreview("Synthetic recipe text", image: Image(systemName: "text.alignleft"))) {
+                    Label("Share synthetic recipe text", systemImage: "square.and.arrow.up")
+                }.accessibilityIdentifier("syntheticRecipeShareTextHost")
             }
             #endif
             if links.isEmpty && warning == nil {

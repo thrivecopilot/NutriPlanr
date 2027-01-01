@@ -54,8 +54,16 @@ final class ShareViewController: UIViewController {
     }
 
     private func readLink() {
-        guard let items = extensionContext?.inputItems as? [NSExtensionItem], items.count == 1,
-              let attachments = items[0].attachments, attachments.count == 1 else { unsupported(); return }
+        guard let items = extensionContext?.inputItems as? [NSExtensionItem], items.count == 1 else { unsupported(); return }
+        let attachments = items[0].attachments ?? []
+        if attachments.isEmpty {
+            // Some text hosts supply their user-selected text here instead of an
+            // NSItemProvider. Accept only the whole string as a single permalink.
+            guard let text = items[0].attributedContentText?.string,
+                  let source = SharedRecipeLink.canonical(text) else { unsupported(); return }
+            show(source); return
+        }
+        guard attachments.count == 1 else { unsupported(); return }
         let provider = attachments[0]
         let isURL = provider.hasItemConformingToTypeIdentifier(UTType.url.identifier)
         guard isURL || provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else {
@@ -77,9 +85,7 @@ final class ShareViewController: UIViewController {
                 guard let self, !self.finished, self.requestID == token else { return }
                 self.requestID = UUID()
                 guard let result else { self.unsupported(); return }
-                self.candidate = result
-                self.details.text = "\(result.absoluteString)\n\nQueue this link on this device. Open Recipes in NutriPlanr to choose whether to save it to your profile."
-                self.save.isEnabled = true
+                self.show(result)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
@@ -87,6 +93,12 @@ final class ShareViewController: UIViewController {
             self.requestID = UUID()
             self.details.text = "The host did not provide a link in time. Cancel and share again, or use the Recipe inbox."
         }
+    }
+
+    private func show(_ result: URL) {
+        candidate = result
+        details.text = "\(result.absoluteString)\n\nQueue this link on this device. Open Recipes in NutriPlanr to choose whether to save it to your profile."
+        save.isEnabled = true
     }
 
     private func unsupported() {

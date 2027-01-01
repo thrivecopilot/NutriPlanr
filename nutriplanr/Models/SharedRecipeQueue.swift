@@ -83,10 +83,14 @@ struct SharedRecipeQueue {
     }
 
     private func read() throws -> [PendingRecipeLink] {
-        let handle: FileHandle
-        do { handle = try FileHandle(forReadingFrom: directory.appendingPathComponent(fileName)) }
-        catch let e as NSError where e.domain == NSCocoaErrorDomain && e.code == NSFileReadNoSuchFileError { return [] }
-        catch { throw SharedRecipeError.unreadable }
+        // FileHandle(forReadingFrom:) maps ENOENT to different Cocoa codes on
+        // Darwin and Linux. Only a genuine missing file is an empty queue.
+        let fd = open(directory.appendingPathComponent(fileName).path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else {
+            if errno == ENOENT { return [] }
+            throw SharedRecipeError.unreadable
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var data = Data()
         do {
