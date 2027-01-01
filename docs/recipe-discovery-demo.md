@@ -1,0 +1,9 @@
+# Recipe discovery: offline review
+
+**Try it in Debug:** Recipes → Search sample recipes. Search by title (e.g. soup), ingredient (rice), or both. Open a result, then **Read sample source**. The source page lives in the app. Its app-local identifier is not a publisher link. No request goes over the network, no draft is created, and closing discovery discards the results. Release has neither this entry nor the mock provider or recipes.
+
+**Data contract:** On explicit Search, the client sends only the two cleaned search fields to an in-memory transport. Typing does not submit. A future server, not the app, would own any provider credential. The Debug transport accepts precisely these two fields and returns original examples, not imported recipes. No profile, history, dietary tag, nutrition estimate, account ID, saved-folder data, analytics, image fetch, persistence or planner/cart insertion.
+
+**Live activation is a separate decision.** First choose a provider and confirm commercial terms in writing for the exact experience, attribution, allowable transient display, deep linking to the original publisher, storage limits, deletion and rate limits. [Edamam search](https://developer.edamam.com/edamam-recipe-api) distinguishes web recipes (original publisher supplies instructions) from licensed content. Caching is plan-specific, not a blanket republication right. [Spoonacular terms](https://spoonacular.com/food-api/terms) require source name/link and restrict caching and derived data. Do not buy a plan or implement a live client based on this demo.
+
+Recommended first live scope: **search and link out only**. Independently decide whether a user-selected public URL may pass to the review-only web importer (#46). Never pass a provider payload or a demo identifier. Import requires a separate rights check: indexing a recipe does not license storing it. No automatic import, catalog promotion or transfer into a plan; #8 remains independent.
