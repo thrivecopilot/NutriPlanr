@@ -38,9 +38,15 @@ final class SharedRecipeInboxUITests: XCTestCase {
     }
 
     @MainActor
-    private func systemShare(cancelText: Bool) throws {
+    func testSystemShareQueuesURLWithoutRichPreview() throws {
+        try systemShare(cancelText: false, bareURL: true)
+    }
+
+    @MainActor
+    private func systemShare(cancelText: Bool, bareURL: Bool = false) throws {
         let app = XCUIApplication()
-        let route = cancelText ? "syntheticRecipeShareTextHost" : "syntheticRecipeShareHost"
+        let route = cancelText ? "syntheticRecipeShareTextHost" : (bareURL ? "syntheticRecipeBareURLHost" : "syntheticRecipeShareHost")
+        let sourceID = bareURL ? "SyntheticBareURL" : "SyntheticSystemShare"
         app.launchArguments = ["-profileRepairUITest", "-profileSeed", "valid", "-"+route]
         app.launch()
         let recipes = app.tabBars.buttons["Recipes"]
@@ -72,15 +78,15 @@ final class SharedRecipeInboxUITests: XCTestCase {
         }
         confirm.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5)); app.buttons["Done"].tap()
-        let pending = app.buttons["pendingShare-SyntheticSystemShare"]
+        let pending = app.buttons["pendingShare-\(sourceID)"]
         // A share sheet presented by NutriPlanr itself may not change scenePhase.
         // Navigate to the inbox as someone returning from a separate host would.
         app.terminate(); app.launchArguments = ["-profileRepairUITest"]; app.launch()
         XCTAssertTrue(recipes.waitForExistence(timeout: 8)); recipes.tap()
         XCTAssertTrue(pending.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["inboxDraft-SyntheticSystemShare"].exists)
+        XCTAssertFalse(app.buttons["inboxDraft-\(sourceID)"].exists)
         pending.tap(); app.buttons["confirmPendingShare"].tap()
-        XCTAssertTrue(app.buttons["inboxDraft-SyntheticSystemShare"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["inboxDraft-\(sourceID)"].waitForExistence(timeout: 5))
     }
     #endif
 }
