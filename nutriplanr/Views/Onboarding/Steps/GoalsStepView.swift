@@ -3,7 +3,11 @@ import SwiftUI
 struct GoalsStepView: View {
     @Binding var userProfile: UserProfile
     @FocusState private var targetWeightFocused: Bool
-    @State private var targetWeightString: String = ""
+    @Environment(\.locale) private var locale
+    private var targetEntry: Binding<String> {
+        Binding(get: { userProfile.targetEntryText(locale: locale) },
+                set: { userProfile.enterTargetWeight($0, locale: locale) })
+    }
     
     var body: some View {
         ScrollView {
@@ -46,19 +50,18 @@ struct GoalsStepView: View {
                                                     .foregroundColor(AppColors.text)
                                                 
                                                 HStack {
-                                                    TextField("Target weight", text: $targetWeightString)
+                                                    TextField("Target weight", text: targetEntry)
                                                         .focused($targetWeightFocused)
                                                         .keyboardType(.decimalPad)
                                                         .textFieldStyle(RoundedBorderTextFieldStyle())
-                                                        .onChange(of: targetWeightString) { newValue in
-                                                            if let weight = Double(newValue) {
-                                                                userProfile.targetWeight = weight
-                                                            }
-                                                        }
-                                                    
+
                                                     Text("lbs")
                                                         .font(AppTypography.body())
                                                         .foregroundColor(AppColors.textSecondary)
+                                                }
+                                                if !userProfile.canContinueGoals {
+                                                    Text("Enter a positive target weight, or leave it blank.")
+                                                        .font(AppTypography.caption())
                                                 }
                                             }
                                         }
@@ -124,11 +127,6 @@ struct GoalsStepView: View {
         .toolbar {
             MeasurementKeyboardToolbar { targetWeightFocused = false }
         }
-        .onAppear {
-            if let targetWeight = userProfile.targetWeight {
-                targetWeightString = String(Int(targetWeight))
-            }
-        }
     }
     
     private var intensityDescription: String {
@@ -188,6 +186,7 @@ struct GoalOptionView: View {
 }
 
 struct GoalPreviewView: View {
+    @Environment(\.locale) private var locale
     let userProfile: UserProfile
     
     private var calorieTarget: Double {
@@ -227,11 +226,11 @@ struct GoalPreviewView: View {
                         .foregroundColor(AppColors.primary)
                 }
                 
-                if let targetWeight = userProfile.targetWeight {
+                if let targetWeight = userProfile.summaryTargetWeight(locale: locale) {
                     HStack {
                         Text("Target Weight:")
                         Spacer()
-                        Text("\(Int(targetWeight)) lbs")
+                        Text(targetWeight)
                             .font(AppTypography.body(.semibold))
                             .foregroundColor(AppColors.primary)
                     }

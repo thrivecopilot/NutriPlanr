@@ -37,13 +37,18 @@ final class HealthImportUITests: XCTestCase {
     }
 
     @MainActor
-    private func verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: UIDeviceOrientation) {
+    func testCommaDecimalKeyboardAndRevisitedTargetKeepExactMeasurements() {
+        verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: .portrait, commaDecimal: true)
+    }
+
+    @MainActor
+    private func verifyOnboardingReviewUsesEnteredMeasurementUnits(orientation: UIDeviceOrientation, commaDecimal: Bool = false) {
         // Each path sets its own initial state. The launch-performance suite rotates the simulator.
         XCUIDevice.shared.orientation = orientation
         defer { XCUIDevice.shared.orientation = .portrait }
         // Use synthetic input and do not complete onboarding or save a real profile.
         let app = XCUIApplication()
-        app.launchArguments = ["-isOnboardingComplete", "NO", "-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["-isOnboardingComplete", "NO", "-AppleLocale", commaDecimal ? "fr_FR" : "en_US", "-AppleLanguages", "(en)"]
         app.launch()
         app.buttons["onboarding.manualEntry"].tap()
         func enter(_ placeholder: String, _ value: String) {
@@ -66,8 +71,8 @@ final class HealthImportUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed, "Done must dismiss the keyboard")
         }
         enter("Feet", "5")
-        enter("Inches", "6.25")
-        enter("Weight", "140.5")
+        enter("Inches", commaDecimal ? "6,25" : "6.25")
+        enter("Weight", commaDecimal ? "140,5" : "140.5")
         enter("Age", "40")
         finishNumberEntry()
         app.buttons["Other"].tap()
@@ -89,16 +94,24 @@ final class HealthImportUITests: XCTestCase {
         }
         let gain = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Gain Weight")).firstMatch
         gain.tap()
-        enter("Target weight", "145.75")
+        enter("Target weight", commaDecimal ? "145,75" : "145.75")
         finishNumberEntry()
+        if commaDecimal {
+            next.tap()
+            XCTAssertTrue(app.staticTexts["Dietary Preferences"].firstMatch.waitForExistence(timeout: 5))
+            app.buttons["Back"].tap()
+            let target = app.textFields["Target weight"]
+            XCTAssertTrue(target.waitForExistence(timeout: 5))
+            XCTAssertEqual(target.value as? String, "145,75")
+        }
         for step in ["Dietary Preferences", "Meal Timing", "Budget", "Summary"] {
             next.tap()
             XCTAssertTrue(app.staticTexts[step].firstMatch.waitForExistence(timeout: 5))
         }
         XCTAssertTrue(app.staticTexts["Review Your Profile"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["66.25 in"].exists)
-        XCTAssertTrue(app.staticTexts["140.5 lb"].exists)
-        XCTAssertTrue(app.staticTexts["145.75 lb"].exists)
+        XCTAssertTrue(app.staticTexts[commaDecimal ? "66,25 in" : "66.25 in"].exists)
+        XCTAssertTrue(app.staticTexts[commaDecimal ? "140,5 lb" : "140.5 lb"].exists)
+        XCTAssertTrue(app.staticTexts[commaDecimal ? "145,75 lb" : "145.75 lb"].exists)
     }
 
     @MainActor

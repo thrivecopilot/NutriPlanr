@@ -20,6 +20,8 @@ struct UserProfile {
     var primaryGoal: PrimaryGoal = .maintain
     var goalIntensity: GoalIntensity = .moderate
     var targetWeight: Double?
+    // Transient editing state only: preserve the exact text, including incomplete input, across Back/Next.
+    private(set) var targetWeightEntry: String?
     var healthImprovementGoals: Set<HealthImprovementGoal> = []
     
     // Preferences
@@ -40,6 +42,65 @@ struct UserProfile {
     // Avoid non-finite values and values that can't be displayed as an Int.
     static func isValidMeasurement(_ value: Double) -> Bool {
         value.isFinite && value > 0 && value < Double(Int.max)
+    }
+
+    static func measurementNumber(_ input: String, locale: Locale) -> Double? {
+        let separator = locale.decimalSeparator ?? "."
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        // These inputs never display grouping. Do not silently reinterpret a pasted grouping mark.
+        guard separator == "." || !text.contains(".") else { return nil }
+        let canonical = asciiDigits(text.replacingOccurrences(of: separator, with: "."))
+        guard canonical.allSatisfy({ "0123456789.eE+-".contains($0) }),
+              let value = Double(canonical), value.isFinite else { return nil }
+        return value
+    }
+
+    private static func asciiDigits(_ text: String) -> String {
+        text.unicodeScalars.map { scalar in
+            if scalar.properties.numericType == .decimal, let digit = Character(String(scalar)).wholeNumberValue {
+                return String(digit)
+            }
+            return String(scalar)
+        }.joined()
+    }
+
+    static func entryInteger(_ text: String) -> Int? {
+        Int(asciiDigits(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
+    static func measurementText(_ value: Double, locale: Locale) -> String {
+        // String(Double) round-trips; don't use the two-decimal summary formatter for editable text.
+        var valueText = String(value)
+        if valueText.hasSuffix(".0") { valueText.removeLast(2) }
+        return valueText.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
+    }
+
+    mutating func enterHeight(feet: String, inches: String, locale: Locale) {
+        guard let ft = Self.entryInteger(feet), ft >= 0,
+              let remainder = Self.measurementNumber(inches, locale: locale), (0..<12).contains(remainder) else {
+            height = 0
+            return
+        }
+        let total = Double(ft) * 12 + remainder
+        height = Self.isValidMeasurement(total) ? total : 0
+    }
+
+    mutating func enterWeight(_ text: String, locale: Locale) {
+        weight = Self.measurementNumber(text, locale: locale).flatMap { Self.isValidMeasurement($0) ? $0 : nil } ?? 0
+    }
+
+    func targetEntryText(locale: Locale) -> String {
+        targetWeightEntry ?? targetWeight.map { Self.measurementText($0, locale: locale) } ?? ""
+    }
+
+    mutating func enterTargetWeight(_ text: String, locale: Locale) {
+        targetWeightEntry = text
+        targetWeight = Self.measurementNumber(text, locale: locale).flatMap { Self.isValidMeasurement($0) ? $0 : nil }
+    }
+
+    var canContinueGoals: Bool {
+        guard primaryGoal == .loseWeight || primaryGoal == .gainWeight else { return true }
+        return (targetWeightEntry ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || targetWeight != nil
     }
 
     mutating func selectGender(_ value: Gender?) {
