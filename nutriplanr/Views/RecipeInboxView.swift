@@ -33,6 +33,10 @@ struct RecipeInboxView: View {
                 } header: { Text("Import") } footer: {
                     Text("Import only material you can use. No sign-in or download of creator media. A link does not grant access to private posts.")
                 }.disabled(loading || !readable)
+                Section("Web recipes") {
+                    NavigationLink("Import a recipe webpage") { WebRecipeImportView(profileID: profileID) }
+                        .accessibilityIdentifier("webRecipeInbox")
+                }
                 Section {
                     if !readable { Button("Retry reading drafts") { refresh() } }
                     else if drafts.isEmpty { Text("No saved drafts yet.").foregroundStyle(.secondary) }
