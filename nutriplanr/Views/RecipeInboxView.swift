@@ -18,6 +18,9 @@ struct RecipeInboxView: View {
         NavigationStack {
             List {
                 Section {
+                    #if os(iOS)
+                    SharedRecipeInboxRow(profileID: profileID, refreshDrafts: refresh).id(profileID)
+                    #endif
                     TextField("Paste Instagram post or reel URL", text: $copied)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         .accessibilityIdentifier("inboxURL")
