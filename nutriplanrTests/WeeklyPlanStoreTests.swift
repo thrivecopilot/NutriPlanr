@@ -26,7 +26,7 @@ struct WeeklyPlanStoreTests {
             #expect(store.load(current: profile, completed: true, catalog: catalog) == .empty)
             let saved = try store.generateAndSave(current: profile, completed: true, catalog: catalog)
             let reopened = WeeklyPlanStore(defaults: defaults)
-            #expect(reopened.load(current: profile, completed: true, catalog: catalog) == .ready(saved))
+            #expect(reopened.load(current: profile, completed: true, catalog: catalog).snapshot?.week == saved)
             #expect(saved.days.count == 7)
         }
     }
@@ -68,7 +68,7 @@ struct WeeklyPlanStoreTests {
                 try store.generateAndSave(current: updated, completed: true, catalog: catalog)
             }
             try saveProfile(profile, in: defaults)
-            #expect(store.load(current: profile, completed: true, catalog: catalog) == .ready(oldWeek))
+            #expect(store.load(current: profile, completed: true, catalog: catalog).snapshot?.week == oldWeek)
         }
     }
 
@@ -94,7 +94,7 @@ struct WeeklyPlanStoreTests {
             let changedCatalog = try RecipeCatalog(recipes: revised)
             #expect(store.load(current: profile, completed: true, catalog: changedCatalog) == .changedPreferences)
             #expect(store.load(current: profile, completed: true, catalog: nil) == .catalogUnavailable)
-            #expect(store.load(current: profile, completed: true, catalog: catalog) == .ready(week))
+            #expect(store.load(current: profile, completed: true, catalog: catalog).snapshot?.week == week)
         }
     }
 
@@ -107,7 +107,7 @@ struct WeeklyPlanStoreTests {
             defaults.set(Data("invalid".utf8), forKey: "weeklyPlan.development.v1")
             #expect(store.load(current: profile, completed: true, catalog: catalog) == .unreadable)
             let result = try store.generateAndSave(current: profile, completed: true, catalog: catalog)
-            #expect(store.load(current: profile, completed: true, catalog: catalog) == .ready(result))
+            #expect(store.load(current: profile, completed: true, catalog: catalog).snapshot?.week == result)
         }
     }
     #else

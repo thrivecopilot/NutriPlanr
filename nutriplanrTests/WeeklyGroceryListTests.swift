@@ -38,7 +38,7 @@ struct WeeklyGroceryListTests {
         let store = WeeklyPlanStore(defaults: defaults)
         let saved = try store.generateAndSave(current: sample, completed: true, catalog: catalog)
         let reopened = WeeklyPlanStore(defaults: defaults).load(current: sample, completed: true, catalog: catalog)
-        guard case let .ready(week) = reopened else {
+        guard let week = reopened.snapshot?.week else {
             Issue.record("Expected the persisted development week")
             return
         }

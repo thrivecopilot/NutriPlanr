@@ -76,7 +76,8 @@ private struct DashboardView: View {
                         }
                         Text("Your weekly plan").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                         Text(description).foregroundStyle(PlannerStyle.muted)
-                        if case .ready(let week) = state, let first = week.days.first {
+                        if case .ready(let saved) = state, let first = saved.week.days.first {
+                            let week = saved.week
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 16) { weekFacts(week, first: first) }.fixedSize(horizontal: true, vertical: false)
                                 VStack(alignment: .leading, spacing: 4) { weekFacts(week, first: first) }
@@ -130,6 +131,7 @@ private struct DashboardView: View {
         case .profileRequired: return "Review and save your profile before making a plan."
         case .empty: return "No saved week yet. Build a sample plan from your saved profile."
         case .changedPreferences: return "Your preferences changed. Review the plan before replacing your saved week."
+        case .storageUnavailable: return "Your saved week could not be updated. Open Plan to retry."
         case .unreadable: return "The saved week could not be opened. Review your options in Plan."
         }
     }
