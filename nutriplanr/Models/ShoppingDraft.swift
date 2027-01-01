@@ -69,11 +69,13 @@ struct ShoppingDraft {
     }
     #endif
 
-    init(recipe: InstagramDraft) {
+    init(recipe: InstagramDraft) { self.init(recipeIngredients: recipe.ingredients) }
+
+    init(recipeIngredients: String) {
         origin = .recipe
         // Never interpret an unstructured line as a purchase amount or a yield.
         // The full saved source stays visible on-device; no hidden truncation.
-        let lines = recipe.ingredients.components(separatedBy: .newlines)
+        let lines = recipeIngredients.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         exceedsRecipeLimit = lines.count > 100
         candidates = exceedsRecipeLimit ? [] : lines.map {
