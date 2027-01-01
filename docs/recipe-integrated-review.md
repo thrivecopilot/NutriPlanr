@@ -1,0 +1,10 @@
+# Recipe workstreams: combined review only
+
+Based on 9af53159dfd65fbdb1af16c8e93e28787682aaa7 (#34). Includes exact scoped diffs for #49, #50, #51, and the generic URL queue-to-web draft bridge.
+
+- On iOS Share, select one Instagram permalink or public HTTPS recipe page. Confirm queue. The app does not access the page, resolve DNS, follow redirects, copy media, or consume the receipt automatically.
+- In Recipes, open the pending receipt. Instagram links retain the existing profile-confirmation workflow. Public web links prefill the source in the web reviewer. Choose a permitted saved recipe HTML/JSON file or enter details manually. A profile save commits before receipt acknowledgment; cancel keeps it pending. Discover is still a clearly labeled, transient, synthetic Debug demonstration and feeds no drafts.
+- Generic URL shape validation rejects credentials/query tokens/fragment, local and numeric hosts, known common redirect/shortening paths and escaping ambiguities. This is not verification of public availability, copyright permission, final destination, or safe retrieval. No links are loaded programmatically.
+- Safari share extension preprocessing could supply data only when a person specifically shares a page in Safari. The future version should accept a bounded structured Recipe snapshot (not raw HTML) only from a rights-cleared origin/path allowlist. The prototype has no approved live origins and therefore does not register a script to read arbitrary DOM. A synthetic .example URL is an offline source, not a live host. Enable preprocessing only after permission review and actual Safari testing; do not claim native extraction based on a synthetic system URL Share test.
+- File selection remains local. Review title, attribution, ingredients and unverified yield, then save explicitly. Shopping names and package counts remain separate human decisions. No recipe enters the planner catalog.
+- Native signed-device App Group registration and provisioning remain a separate gate. No device registration, account changes, payment, external data or live provider integration.
