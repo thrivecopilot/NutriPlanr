@@ -18,6 +18,9 @@ struct RecipeInboxView: View {
         NavigationStack {
             List {
                 Section {
+                    #if os(iOS)
+                    SharedRecipeInboxRow(profileID: profileID, refreshDrafts: refresh).id(profileID)
+                    #endif
                     TextField("Paste Instagram post or reel URL", text: $copied)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         .accessibilityIdentifier("inboxURL")
@@ -33,6 +36,10 @@ struct RecipeInboxView: View {
                 } header: { Text("Import") } footer: {
                     Text("Import only material you can use. No sign-in or download of creator media. A link does not grant access to private posts.")
                 }.disabled(loading || !readable)
+                Section("Web recipes") {
+                    NavigationLink("Import a recipe webpage") { WebRecipeImportView(profileID: profileID) }
+                        .accessibilityIdentifier("webRecipeInbox")
+                }
                 Section {
                     if !readable { Button("Retry reading drafts") { refresh() } }
                     else if drafts.isEmpty { Text("No saved drafts yet.").foregroundStyle(.secondary) }
@@ -47,6 +54,12 @@ struct RecipeInboxView: View {
                 } header: { Text("Your drafts") } footer: {
                     Text("Drafts stay on this device for this profile. They do not change your plan, nutrition totals or grocery list.")
                 }
+                #if DEBUG
+                Section("Discover") {
+                    NavigationLink("Search sample recipes") { RecipeDiscoveryView() }
+                        .accessibilityIdentifier("openRecipeDiscovery")
+                }
+                #endif
             }
             .navigationTitle("Recipe inbox")
             .onAppear { refresh() }

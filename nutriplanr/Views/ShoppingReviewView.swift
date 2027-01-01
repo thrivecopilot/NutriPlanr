@@ -21,11 +21,15 @@ struct ShoppingReviewView: View {
         _draft = State(initialValue: ShoppingDraft(recipe: recipe))
     }
 
+    init(recipeIngredients: String) {
+        _draft = State(initialValue: ShoppingDraft(recipeIngredients: recipeIngredients))
+    }
+
     var body: some View {
         Form {
             Section {
                 if draft.origin == .recipe {
-                    Text("Choose what you need from the saved recipe. Review the original lines and confirm shopping names and purchase forms. Servings and yields are not known, so no scaling or purchase amounts are inferred.")
+                    Text("Choose what you need from the saved recipe. Review the original lines and confirm shopping names and purchase forms. Recipe amounts do not set purchase quantities. Nothing is scaled automatically.")
                     if draft.exceedsRecipeLimit {
                         Text("This recipe has more than 100 ingredient lines. Return to the draft and reduce the lines before reviewing.").foregroundStyle(.secondary)
                     } else if draft.candidates.isEmpty {
