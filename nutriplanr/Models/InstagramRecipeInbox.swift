@@ -44,19 +44,7 @@ enum InstagramRecipeImport {
     static let allowedFiles = ["saved_posts.json", "saved_collections.json"]
 
     static func permalink(_ input: String) -> URL? {
-        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard raw.utf8.count <= 2048, let c = URLComponents(string: raw),
-              c.scheme?.lowercased() == "https",
-              ["instagram.com", "www.instagram.com"].contains(c.host?.lowercased() ?? ""),
-              c.port == nil, c.user == nil, c.password == nil else { return nil }
-        let path = c.percentEncodedPath
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard parts.count == 2, ["p", "reel", "tv"].contains(parts[0]), (1...64).contains(parts[1].utf8.count),
-              parts[1].utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) ||
-                  (48...57).contains($0) || $0 == 45 || $0 == 95 }) else { return nil }
-        let canonical = "/\(parts[0])/\(parts[1])"
-        guard path == canonical || path == canonical + "/" else { return nil }
-        return URL(string: "https://www.instagram.com\(canonical)/")
+        SharedRecipeLink.canonical(input)
     }
 
     // English, explicitly marked, quantity-led ingredient lines only. Don't

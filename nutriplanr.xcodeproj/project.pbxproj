@@ -6,6 +6,16 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		CA4700000000000000000003 /* RecipeShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CA4700000000000000000002; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CA4700000000000000000004 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4700000000000000000006; };
+		CA4700000000000000000005 /* SharedRecipeQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4700000000000000000007; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CA4700000000000000000008 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (CA4700000000000000000003, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXContainerItemProxy section */
 		AFE080192E64F54600455FB8 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,12 +31,18 @@
 			remoteGlobalIDString = AFE080092E64F54500455FB8;
 			remoteInfo = nutriplanr;
 		};
+		CA4700000000000000000009 /* Share extension proxy */ = {isa = PBXContainerItemProxy; containerPortal = AFE080022E64F54500455FB8; proxyType = 1; remoteGlobalIDString = CA4700000000000000000001; remoteInfo = RecipeShare; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		AFE0800A2E64F54500455FB8 /* nutriplanr.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = nutriplanr.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AFE080182E64F54600455FB8 /* nutriplanrTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = nutriplanrTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AFE080222E64F54600455FB8 /* nutriplanrUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = nutriplanrUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA4700000000000000000002 /* RecipeShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RecipeShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA4700000000000000000006 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeShare/ShareViewController.swift; sourceTree = SOURCE_ROOT; };
+		CA4700000000000000000007 /* SharedRecipeQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = nutriplanr/Models/SharedRecipeQueue.swift; sourceTree = SOURCE_ROOT; };
+		CA4700000000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = RecipeShare/Info.plist; sourceTree = SOURCE_ROOT; };
+		CA4700000000000000000014 /* RecipeShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RecipeShare/RecipeShare.entitlements; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +94,7 @@
 				AFE0800C2E64F54500455FB8 /* nutriplanr */,
 				AFE0801B2E64F54600455FB8 /* nutriplanrTests */,
 				AFE080252E64F54600455FB8 /* nutriplanrUITests */,
+				CA4700000000000000000012 /* RecipeShare */,
 				AFE0800B2E64F54500455FB8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -86,12 +103,14 @@
 			isa = PBXGroup;
 			children = (
 				AFE0800A2E64F54500455FB8 /* nutriplanr.app */,
+				CA4700000000000000000002 /* RecipeShare.appex */,
 				AFE080182E64F54600455FB8 /* nutriplanrTests.xctest */,
 				AFE080222E64F54600455FB8 /* nutriplanrUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
+		CA4700000000000000000012 /* RecipeShare */ = {isa = PBXGroup; children = (CA4700000000000000000006, CA4700000000000000000007, CA4700000000000000000013, CA4700000000000000000014, ); name = RecipeShare; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -102,10 +121,12 @@
 				AFE080062E64F54500455FB8 /* Sources */,
 				AFE080072E64F54500455FB8 /* Frameworks */,
 				AFE080082E64F54500455FB8 /* Resources */,
+				CA4700000000000000000008 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CA470000000000000000000A /* RecipeShare dependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AFE0800C2E64F54500455FB8 /* nutriplanr */,
@@ -163,6 +184,15 @@
 			productReference = AFE080222E64F54600455FB8 /* nutriplanrUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		CA4700000000000000000001 /* RecipeShare */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = CA470000000000000000000C;
+            buildPhases = (CA470000000000000000000B, );
+            buildRules = (); dependencies = ();
+            name = RecipeShare; productName = RecipeShare;
+            productReference = CA4700000000000000000002;
+            productType = "com.apple.product-type.app-extension";
+        };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -200,6 +230,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				CA4700000000000000000001 /* RecipeShare */,
 				AFE080092E64F54500455FB8 /* nutriplanr */,
 				AFE080172E64F54600455FB8 /* nutriplanrTests */,
 				AFE080212E64F54600455FB8 /* nutriplanrUITests */,
@@ -253,6 +284,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA470000000000000000000B /* Share sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CA4700000000000000000004, CA4700000000000000000005, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -266,6 +298,7 @@
 			target = AFE080092E64F54500455FB8 /* nutriplanr */;
 			targetProxy = AFE080232E64F54600455FB8 /* PBXContainerItemProxy */;
 		};
+		CA470000000000000000000A /* RecipeShare dependency */ = {isa = PBXTargetDependency; platformFilter = ios; target = CA4700000000000000000001; targetProxy = CA4700000000000000000009; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -396,6 +429,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGNING_ALLOWED = YES;
 				CODE_SIGN_ENTITLEMENTS = nutriplanr/nutriplanr.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = RecipeShare/Host-iOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = RecipeShare/Host-iOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = X3GG9GZ4JL;
@@ -436,6 +471,8 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGNING_ALLOWED = YES;
 				CODE_SIGN_ENTITLEMENTS = nutriplanr/nutriplanr.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = RecipeShare/Host-iOS.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = RecipeShare/Host-iOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = X3GG9GZ4JL;
@@ -559,6 +596,52 @@
 			};
 			name = Release;
 		};
+		CA470000000000000000000D /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = RecipeShare/RecipeShare.entitlements;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = X3GG9GZ4JL;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = RecipeShare/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.davemathew.nutriplanr.RecipeShare;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Debug;
+        };
+		CA470000000000000000000E /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                APPLICATION_EXTENSION_API_ONLY = YES;
+                CODE_SIGN_ENTITLEMENTS = RecipeShare/RecipeShare.entitlements;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                DEVELOPMENT_TEAM = X3GG9GZ4JL;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = RecipeShare/Info.plist;
+                IPHONEOS_DEPLOYMENT_TARGET = 18.5;
+                LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = com.davemathew.nutriplanr.RecipeShare;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SKIP_INSTALL = YES;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Release;
+        };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -598,6 +681,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		CA470000000000000000000C /* RecipeShare configurations */ = {isa = XCConfigurationList; buildConfigurations = (CA470000000000000000000D, CA470000000000000000000E, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = AFE080022E64F54500455FB8 /* Project object */;
