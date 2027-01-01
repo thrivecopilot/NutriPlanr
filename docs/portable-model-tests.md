@@ -11,6 +11,8 @@ scripts/test-portable-models.sh debug serial 16
 
 The runner copies this checkout's model sources, app-state manager and unit tests into a temporary Swift package. It excludes only the empty template test. SwiftUI observation declarations and an unused HealthKit import have compile-only stand-ins. Foundation, UserDefaults, encoding, store/app logic, and test assertions are real. Each invocation uses a fresh preferences directory. It does not build the app, exercise the UI, or access Apple Health.
 
+Recipe import tests read ordinary files under a temporary directory. The runner supplies a Linux-only stand-in for the two security-scoped URL methods there: no access grant is acquired, and normal file I/O and errors still use Foundation. This does not verify Apple file-provider permissions or document-picker behavior. Test those from the native app with a synthetic Saved JSON file.
+
 **Why serial?** Even when every test uses a unique suite, an immediate read after a write can return the wrong data when named suites are active concurrently on the tested Linux Foundation runtime. A suite-level `.serialized` trait cannot isolate it from other suites. This small model suite runs serially as a whole by default, without retrying individual tests or modifying their expectations. An optional diagnostic deliberately restores concurrency:
 
 ```sh

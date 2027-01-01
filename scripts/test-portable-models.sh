@@ -11,6 +11,17 @@ pkg=$(mktemp -d)
 trap 'rm -rf -- "$pkg"' EXIT
 mkdir -p "$pkg"/{Sources/{nutriplanr,SwiftUI,HealthKit},Tests/nutriplanrTests,preferences}
 cp "$root"/nutriplanr/Models/*.swift "$root"/nutriplanr/ViewModels/AppStateManager.swift "$pkg/Sources/nutriplanr/"
+# Linux test fixtures are ordinary temporary files; Apple's security-scoped
+# document access is not available or testable here. Keep this shim out of the app.
+cat > "$pkg/Sources/nutriplanr/LinuxFixtureURL.swift" <<'SWIFT'
+#if os(Linux)
+import Foundation
+extension URL {
+    func startAccessingSecurityScopedResource() -> Bool { false }
+    func stopAccessingSecurityScopedResource() {}
+}
+#endif
+SWIFT
 for src in "$root"/nutriplanrTests/*.swift; do
     # Skip only the unchanged, assertion-free Xcode template. Include future real tests there.
     if [[ ${src##*/} == nutriplanrTests.swift && $(git hash-object "$src") == 330784c980ad2e0d234e07074637746eea8cb971 ]]; then continue; fi
