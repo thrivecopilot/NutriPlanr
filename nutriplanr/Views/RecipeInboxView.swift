@@ -47,6 +47,12 @@ struct RecipeInboxView: View {
                 } header: { Text("Your drafts") } footer: {
                     Text("Drafts stay on this device for this profile. They do not change your plan, nutrition totals or grocery list.")
                 }
+                #if DEBUG
+                Section("Discover") {
+                    NavigationLink("Search sample recipes") { RecipeDiscoveryView() }
+                        .accessibilityIdentifier("openRecipeDiscovery")
+                }
+                #endif
             }
             .navigationTitle("Recipe inbox")
             .onAppear { refresh() }
